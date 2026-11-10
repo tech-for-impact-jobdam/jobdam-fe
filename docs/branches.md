@@ -73,3 +73,16 @@ Squash로 합치면 다음 브랜치의 기준도 재정리해야 중복 커밋�
 pnpm check
 node --experimental-strip-types --test features/org-jobs/editor-model.test.mjs
 ```
+
+## 중개기관 시니어 인력풀
+
+- 브랜치: `feat/org-talent-pool` (기준: `feat/org-job-editor`)
+- 목록: <http://localhost:3000/org/talents>
+- 상세: <http://localhost:3000/org/talents/s-001>
+- `features/org-talents/data.ts`: 가상 시니어 4명의 경험·수행조건·선발·증빙 상태
+- `talent-table.tsx`: 조회 버튼으로 적용하는 검색·선발·정보 확인·희망 지역 필터, 전체 인력 복원
+- `talent-detail.tsx`: 업무 프로필 / 수행조건 / 행정·선발 / 증빙·검증 탭, 경험 근거 펼치기
+- `app/org/layout.tsx`로 기관 레이아웃을 올려 기존 일자리 화면과 인력풀의 메뉴·상단 경로를 공유합니다.
+- `features/org-workspace/navigation.tsx`: 현재 영역 표시와 인력풀·일자리풀 이동
+- 기관 검토·선발 결과 수정·저장·원본 서류 열람은 구현하지 않았습니다. 가상 프로필 조회만 제공합니다.
+- 실제 API·기관별 권한 제한은 미연결입니다. 데이터와 구조는 인터뷰·정보 수집 정책 확정 시 조정할 수 있습니다.

@@ -54,6 +54,7 @@
   font-size: 15px;
   text-align: left;
   text-decoration: none;
+  color: #536959;
 }
 .sidebar nav [aria-current] {
   color: #245846;

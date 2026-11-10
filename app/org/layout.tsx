@@ -1,13 +1,10 @@
 import Link from "next/link";
+import { OrgNavigation } from "@/features/org-workspace/navigation";
 import { Suspense } from "react";
 import { OrgJobBreadcrumb } from "@/features/org-jobs/breadcrumb";
 import styles from "@/features/org-jobs/org-jobs.module.css";
 
-export default function OrgJobsLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function OrgLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={styles.workspace}>
       <a className={styles.skipLink} href="#org-content">
@@ -21,16 +18,15 @@ export default function OrgJobsLayout({
           <span>중개기관 업무 공간</span>
           <strong>대전중구시니어클럽</strong>
         </div>
-        <nav aria-label="기관 업무 메뉴">
-          <button disabled>대시보드</button>
-          <button disabled>시니어 인력풀</button>
-          <Link href="/org/jobs" aria-current="page">
-            일자리풀 <span aria-hidden="true">→</span>
-          </Link>
-          <button disabled>적합성 매칭</button>
-          <button disabled>민간 수요처 문의</button>
-          <button disabled>계정·동의 설정</button>
-        </nav>
+        <Suspense
+          fallback={
+            <nav aria-label="기관 업무 메뉴">
+              업무 메뉴를 불러오는 중입니다.
+            </nav>
+          }
+        >
+          <OrgNavigation />
+        </Suspense>
         <div className={styles.sidebarFooter}>JOB담 · 기관 서비스</div>
       </aside>
       <div className={styles.content}>
