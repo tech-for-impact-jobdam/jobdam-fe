@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { orgJobs } from "@/features/org-jobs/data";
+import { MatchingReviewButton } from "@/features/org-jobs/matching-review-button";
 import { JobTable } from "@/features/org-jobs/job-table";
 import styles from "@/features/org-jobs/org-jobs.module.css";
 
@@ -42,6 +43,7 @@ export default function OrgJobsPage() {
         </div>
       </section>
       <JobTable />
+      <MatchingReviewButton />
       <p className={styles.note}>
         조건 보완이 필요한 일자리는 요구조건을 확인한 후 배치 검토를 진행해
         주세요.

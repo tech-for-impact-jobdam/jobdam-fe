@@ -559,3 +559,35 @@
   text-underline-offset: 4px;
   cursor: pointer;
 }
+
+.matchingAction {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.matchingDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100% - 40px);
+  max-width: 460px;
+  padding: 28px;
+  border: 1px solid #e0e5dc;
+  border-radius: 12px;
+  background: #fff;
+  color: #27332c;
+}
+.matchingDialog::backdrop {
+  background: #13251c66;
+}
+.matchingDialog h2 {
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+.matchingDialog p {
+  margin: 16px 0 24px;
+}
+.matchingDialog button {
+  width: 100%;
+}
