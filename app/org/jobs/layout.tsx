@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { OrgJobBreadcrumb } from "@/features/org-jobs/breadcrumb";
 import styles from "@/features/org-jobs/org-jobs.module.css";
 
 export default function OrgJobsLayout({
@@ -33,9 +35,9 @@ export default function OrgJobsLayout({
       </aside>
       <div className={styles.content}>
         <header className={styles.topbar}>
-          <span>
-            기관 업무 공간 <span aria-hidden="true">/</span> 일자리풀
-          </span>
+          <Suspense fallback={<span>기관 업무 공간</span>}>
+            <OrgJobBreadcrumb />
+          </Suspense>
           <span className={styles.user}>
             <span className={styles.avatar} aria-hidden="true">
               이

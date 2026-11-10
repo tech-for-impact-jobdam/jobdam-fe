@@ -21,7 +21,9 @@ export default async function OrgJobDetail({
       </Link>
       <div className={styles.pageHeading}>
         <div>
-          <p className={styles.eyebrow}>확보 일자리 {job.id.toUpperCase()}</p>
+          <p className={styles.eyebrow}>
+            확보 일자리 {job.id.toUpperCase()} · 가상 데이터
+          </p>
           <h1>{job.title}</h1>
           <p>
             {job.category} · {job.region}
@@ -47,11 +49,7 @@ export default async function OrgJobDetail({
           <div className={styles.overview}>
             <div>
               <h3>수행 업무</h3>
-              <ul>
-                {job.tasks.map((task) => (
-                  <li key={task}>{task}</li>
-                ))}
-              </ul>
+              <p>{job.taskSummary}</p>
             </div>
             <dl className={styles.facts}>
               <div>
@@ -67,15 +65,9 @@ export default async function OrgJobDetail({
                 <dd>{job.compensation}</dd>
               </div>
               <div>
-                <dt>총 정원 / 기배치</dt>
+                <dt>기배치 / 총 정원</dt>
                 <dd>
-                  {job.totalCapacity}명 / {job.assignedCount}명
-                </dd>
-              </div>
-              <div>
-                <dt>배치 가능 인원</dt>
-                <dd>
-                  <strong>{job.capacity}명</strong>
+                  {job.assignedCount}명 / {job.totalCapacity}명
                 </dd>
               </div>
             </dl>
@@ -83,20 +75,12 @@ export default async function OrgJobDetail({
         </section>
         <section className={styles.panel}>
           <h2>직무 필수조건</h2>
-          <ul>
-            {job.conditions.map((condition) => (
-              <li key={condition}>{condition}</li>
-            ))}
-          </ul>
-          <p className={styles.support}>지원 가능 조건: {job.support}</p>
+          <p>{job.requiredConditions}</p>
+          <p className={styles.support}>지원 가능: {job.support}</p>
         </section>
         <section className={styles.panel}>
           <h2>공식 자격 확인</h2>
           <p>{job.officialEligibility}</p>
-          <p className={styles.note}>
-            직무 적합성 검토와 별도로 사업별 공식 자격 및 선발 결과를
-            확인합니다.
-          </p>
         </section>
         <section className={`${styles.panel} ${styles.widePanel}`}>
           <h2>선호조건</h2>
