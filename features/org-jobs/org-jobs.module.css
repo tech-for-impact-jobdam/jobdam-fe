@@ -64,11 +64,7 @@
   color: #8a928b;
   cursor: not-allowed;
 }
-.sidebarNote {
-  color: #758076;
-  font-size: 12px;
-  padding: 18px 12px;
-}
+
 .sidebarFooter {
   margin-top: auto;
   font-size: 12px;
@@ -232,6 +228,12 @@
 }
 .filters select {
   min-width: 170px;
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23536959' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 16px;
 }
 .tablePanel {
   background: #fff;
@@ -503,7 +505,6 @@
     padding: 16px;
   }
   .organization,
-  .sidebarNote,
   .sidebarFooter {
     display: none;
   }
@@ -547,4 +548,14 @@
   .main {
     padding: 24px 16px;
   }
+}
+
+.clearFilters {
+  margin-left: auto;
+  padding: 10px 0 10px 12px;
+  color: #31594a;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }

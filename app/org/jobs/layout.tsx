@@ -29,11 +29,6 @@ export default function OrgJobsLayout({
           <button disabled>민간 수요처 문의</button>
           <button disabled>계정·동의 설정</button>
         </nav>
-        <p className={styles.sidebarNote}>
-          현재 일자리풀을 이용할 수 있습니다.
-          <br />
-          다른 업무 메뉴는 준비 중입니다.
-        </p>
         <div className={styles.sidebarFooter}>JOB담 · 기관 서비스</div>
       </aside>
       <div className={styles.content}>

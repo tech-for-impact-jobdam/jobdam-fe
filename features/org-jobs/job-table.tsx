@@ -8,15 +8,31 @@ import styles from "./org-jobs.module.css";
 export function JobTable() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [applied, setApplied] = useState({ query: "", status: "" });
   const filtered = orgJobs.filter(
     (job) =>
-      (!status || job.status === status) &&
-      [job.title, job.region, ...job.tasks].join(" ").includes(query.trim()),
+      (!applied.status || job.status === applied.status) &&
+      [job.title, job.region, ...job.tasks]
+        .join(" ")
+        .includes(applied.query.trim()),
   );
+
+  function showAll() {
+    setQuery("");
+    setStatus("");
+    setApplied({ query: "", status: "" });
+  }
 
   return (
     <>
-      <section aria-label="일자리 검색과 필터" className={styles.filters}>
+      <form
+        aria-label="일자리 검색과 필터"
+        className={styles.filters}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setApplied({ query, status });
+        }}
+      >
         <label>
           일자리·업무 검색
           <input
@@ -37,23 +53,25 @@ export function JobTable() {
             <option>보완 필요</option>
           </select>
         </label>
-        <button
-          type="button"
-          className={styles.outlineButton}
-          onClick={() => {
-            setQuery("");
-            setStatus("");
-          }}
-        >
-          초기화
+        <button type="submit" className={styles.primaryButton}>
+          일자리 조회
         </button>
-      </section>
+      </form>
       <section className={styles.tablePanel}>
         <div className={styles.tableHeading}>
           <h2>등록된 일자리</h2>
           <p role="status">
             총 <strong>{filtered.length}</strong>건
           </p>
+          {(applied.query.trim() || applied.status) && (
+            <button
+              type="button"
+              className={styles.clearFilters}
+              onClick={showAll}
+            >
+              전체 일자리 보기
+            </button>
+          )}
         </div>
         <div className={styles.tableScroll}>
           <table className={styles.table}>
@@ -119,15 +137,6 @@ export function JobTable() {
           <div className={styles.empty}>
             <h3>조건에 맞는 일자리가 없습니다</h3>
             <p>검색어 또는 등록 상태를 변경해 주세요.</p>
-            <button
-              className={styles.outlineButton}
-              onClick={() => {
-                setQuery("");
-                setStatus("");
-              }}
-            >
-              전체 일자리 보기
-            </button>
           </div>
         )}
       </section>
