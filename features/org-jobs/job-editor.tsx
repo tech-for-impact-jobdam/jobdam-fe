@@ -261,7 +261,7 @@ function EditorForm({
               />
             </label>
             <label className={styles.formField}>
-              지원 가능 조건
+              제공 가능한 근무 지원
               <input
                 {...field("support")}
                 placeholder="예: 작업 중 휴식 제공"

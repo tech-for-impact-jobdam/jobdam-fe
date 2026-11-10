@@ -82,7 +82,9 @@ export function JobDetail({ id }: { id: string }) {
         <section className={styles.panel}>
           <h2>직무 필수조건</h2>
           <p>{job.requiredConditions || "미입력"}</p>
-          <p className={styles.support}>지원 가능: {job.support || "미입력"}</p>
+          <p className={styles.support}>
+            제공 가능한 근무 지원: {job.support || "미입력"}
+          </p>
         </section>
         <section className={styles.panel}>
           <h2>공식 자격 확인</h2>

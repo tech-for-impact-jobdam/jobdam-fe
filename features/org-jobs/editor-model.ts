@@ -28,7 +28,7 @@ export function initialValues(job?: OrgJob): JobFormValues {
     category: job?.category ?? categories[0],
     region: job?.region ?? "",
     schedule: job?.schedule ?? "",
-    totalCapacity: job ? String(job.totalCapacity) : "",
+    totalCapacity: job ? String(job.totalCapacity) : "0",
     assignedCount: job ? String(job.assignedCount) : "0",
     tasks: job?.tasks.join("\n") ?? "",
     officialEligibility: job?.officialEligibility ?? "",
@@ -97,7 +97,7 @@ export function toJob(values: JobFormValues, id: string): OrgJob {
     compensation: clean.compensation,
     status: missing ? "보완 필요" : "조건 확인 완료",
     missing: missing
-      ? "공식 사업 참여 자격·직무 필수조건 및 지원조건을 확인해 주세요."
+      ? "공식 사업 참여 자격·직무 필수조건 및 근무 지원 내용을 확인해 주세요."
       : undefined,
   };
 }

@@ -62,3 +62,10 @@ test("does not clear a pending support condition on save", () => {
   );
   assert.equal(job.status, "보완 필요");
 });
+
+test("starts both headcounts at zero but requires a positive total to save", () => {
+  const values = initialValues();
+  assert.equal(values.totalCapacity, "0");
+  assert.equal(values.assignedCount, "0");
+  assert.ok(validate(values).totalCapacity);
+});
