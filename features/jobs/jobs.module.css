@@ -257,3 +257,193 @@
 .interestButton svg {
   flex-shrink: 0;
 }
+
+.shell {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+.jobSource {
+  color: #536058;
+  font-size: 17px;
+}
+.taskCard {
+  background: #f0f5ef;
+  border-color: #d8e4d7;
+}
+.taskList {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0 0;
+  display: grid;
+  gap: 18px;
+}
+.taskList li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.taskNumber {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  color: #31594a;
+  font-size: 16px;
+  font-weight: 700;
+}
+.detailFacts {
+  margin: 20px 0 0;
+}
+.detailFacts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e0e6dd;
+}
+.detailFacts > div:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.detailFacts dt {
+  color: #536058;
+  text-align: left;
+}
+.detailFacts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.conditionList {
+  list-style: disc;
+  padding-left: 24px;
+  margin: 18px 0;
+}
+.conditionList li {
+  padding-left: 4px;
+  margin: 12px 0;
+}
+.conditionList li::marker {
+  color: #31594a;
+}
+.card .qualificationNote {
+  border-top: 1px solid #e0e6dd;
+  padding-top: 16px;
+  font-size: 16px;
+  color: #536058;
+}
+.detailActions {
+  display: grid;
+  gap: 12px;
+}
+.listButton {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #809286;
+  border-radius: 7px;
+  background: #fff;
+  color: #31594a;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 14px 20px;
+}
+.bottomNav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #fff;
+  border-top: 1px solid #dce3d9;
+  padding: 10px max(12px, calc((100vw - 800px) / 2))
+    calc(10px + env(safe-area-inset-bottom));
+}
+.bottomNav > a,
+.bottomNav > button {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 8px;
+  color: #536058;
+  text-decoration: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+.bottomNav [aria-current] {
+  color: #245846;
+  font-weight: 800;
+  background: #edf4ef;
+}
+.bottomNav svg {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.menuDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: 380px;
+  width: calc(100% - 40px);
+  padding: 28px;
+  border: 1px solid #dce3d9;
+  border-radius: 16px;
+  background: #fff;
+  color: #202b25;
+}
+.menuDialog::backdrop {
+  background: #13251c66;
+}
+.menuDialog h2 {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.menuDialog p {
+  margin: 16px 0 24px;
+}
+.menuDialog button {
+  width: 100%;
+}
+.emptyCatalog {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: 56px 20px;
+  border: 1px solid #dce3d9;
+  border-radius: 16px;
+  background: #fff;
+  margin-top: 32px;
+}
+.emptyCatalog svg {
+  width: 72px;
+  height: 72px;
+  fill: #edf4ef;
+  stroke: #6d8776;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  margin-bottom: 24px;
+}
+.emptyCatalog h2 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.emptyCatalog p {
+  color: #536058;
+}

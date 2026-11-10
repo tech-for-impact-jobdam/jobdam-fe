@@ -25,15 +25,24 @@ export default async function JobDetail({
       <div className={styles.intro}>
         <p className={styles.eyebrow}>{job.category}</p>
         <h1>{job.title}</h1>
-        <p>{job.summary}</p>
+        <p className={styles.jobSource}>{job.region} · 기관이 확보한 일자리</p>
       </div>
-      <aside className={styles.notice}>
-        실제 모집 공고가 아닌 가상 예시예요. 인원·시간·활동비는 확정된 정보가
-        아니에요.
-      </aside>
+      <section className={`${styles.card} ${styles.taskCard}`}>
+        <h2>어떤 일을 하나요?</h2>
+        <ol className={styles.taskList}>
+          {job.tasks.map((task, index) => (
+            <li key={task}>
+              <span aria-hidden="true" className={styles.taskNumber}>
+                {index + 1}
+              </span>
+              <span>{task}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
       <section className={styles.card}>
-        <h2>일하는 조건을 살펴보세요</h2>
-        <dl className={styles.facts}>
+        <h2>일하는 조건</h2>
+        <dl className={styles.detailFacts}>
           <div>
             <dt>지역</dt>
             <dd>{job.region}</dd>
@@ -44,43 +53,36 @@ export default async function JobDetail({
           </div>
           <div>
             <dt>활동비·보수</dt>
-            <dd>{job.compensation} (예시)</dd>
+            <dd>{job.compensation}</dd>
           </div>
           <div>
             <dt>배치 가능 인원</dt>
-            <dd>{job.capacity}명 (예시)</dd>
+            <dd>{job.capacity}명</dd>
           </div>
         </dl>
       </section>
       <section className={styles.card}>
-        <h2>어떤 일을 하나요?</h2>
-        <ul className={styles.bullets}>
-          {job.tasks.map((task) => (
-            <li key={task}>{task}</li>
-          ))}
-        </ul>
-      </section>
-      <section className={styles.card}>
-        <h2>담당자와 함께 확인해요</h2>
-        <ul className={styles.bullets}>
+        <h2>함께 확인할 조건</h2>
+        <ul className={styles.conditionList}>
           {job.conditions.map((condition) => (
             <li key={condition}>{condition}</li>
           ))}
         </ul>
-        <p>공식 사업 참여 자격과 실제 작업 조건은 담당 기관에서 확인해요.</p>
-      </section>
-      <section className={styles.card}>
-        <h2>해보고 싶은 일인가요?</h2>
-        <p>
-          관심 표시는 담당자의 배치 검토에 참고하는 정보예요.
-          <br />
-          참여 신청이나 채용 확정은 아니에요.
-        </p>
-        <InterestButton id={job.id} title={job.title} />
-        <p className={styles.localNote}>
-          관심 목록은 이 브라우저에만 저장돼요.
+        <p className={styles.qualificationNote}>
+          공식 참여 자격은 담당 기관에서 확인합니다.
         </p>
       </section>
+      <aside className={styles.participationNote}>
+        관심 등록은 참여 신청이 아니에요.
+        <br />
+        최종 배치는 기관 담당자와 함께 확인해요.
+      </aside>
+      <div className={styles.detailActions}>
+        <InterestButton id={job.id} title={job.title} detail />
+        <Link href="/senior/jobs" className={styles.listButton}>
+          목록으로 돌아가기
+        </Link>
+      </div>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BottomNav } from "@/features/jobs/bottom-nav";
 import styles from "@/features/jobs/jobs.module.css";
 
 export default function JobsLayout({
@@ -20,6 +21,7 @@ export default function JobsLayout({
       <main id="jobs-content" className={styles.main}>
         {children}
       </main>
+      <BottomNav />
     </div>
   );
 }

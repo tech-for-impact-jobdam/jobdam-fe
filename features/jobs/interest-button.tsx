@@ -5,7 +5,15 @@ import { Button } from "@/components/ui/button";
 import { useInterests } from "./use-interests";
 import styles from "./jobs.module.css";
 
-export function InterestButton({ id, title }: { id: string; title: string }) {
+export function InterestButton({
+  id,
+  title,
+  detail = false,
+}: {
+  id: string;
+  title: string;
+  detail?: boolean;
+}) {
   const { ids, toggle } = useInterests();
   const selected = ids.includes(id);
   const [message, setMessage] = useState("");
@@ -13,7 +21,7 @@ export function InterestButton({ id, title }: { id: string; title: string }) {
   return (
     <div className={styles.interestControl}>
       <Button
-        variant="secondary"
+        variant={detail ? "primary" : "secondary"}
         className={styles.interestButton}
         aria-pressed={selected}
         aria-label={`${title} 관심 ${selected ? "취소" : "등록"}`}
@@ -41,7 +49,11 @@ export function InterestButton({ id, title }: { id: string; title: string }) {
         >
           <path d="M20.8 4.8a5.7 5.7 0 0 0-8.1 0L12 5.5l-.7-.7a5.7 5.7 0 0 0-8.1 8.1L12 21l8.8-8.1a5.7 5.7 0 0 0 0-8.1Z" />
         </svg>
-        {selected ? "관심 등록됨" : "관심 있어요"}
+        {selected
+          ? "관심 등록됨"
+          : detail
+            ? "이 일에 관심 있어요"
+            : "관심 있어요"}
       </Button>
       <p role="status" className={styles.feedback}>
         {message}

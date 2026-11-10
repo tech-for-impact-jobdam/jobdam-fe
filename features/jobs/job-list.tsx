@@ -1,20 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { EmptyJobs } from "./empty-jobs";
 import { useState } from "react";
 import { TextField } from "@/components/ui/text-field";
 import { Checkbox } from "@/components/ui/checkbox";
-import { jobs } from "./data";
+import { jobs, type Job } from "./data";
 import { InterestButton } from "./interest-button";
 import { useInterests } from "./use-interests";
 import styles from "./jobs.module.css";
 
-export function JobList() {
+export function JobList({ items = jobs }: { items?: Job[] }) {
   const [query, setQuery] = useState("");
   const [onlyInterested, setOnlyInterested] = useState(false);
   const { ids } = useInterests();
   const normalized = query.trim().toLocaleLowerCase();
-  const visible = jobs.filter(
+  const visible = items.filter(
     (job) =>
       (!onlyInterested || ids.includes(job.id)) &&
       [
@@ -29,6 +30,8 @@ export function JobList() {
         .toLocaleLowerCase()
         .includes(normalized),
   );
+
+  if (items.length === 0) return <EmptyJobs />;
 
   return (
     <>
