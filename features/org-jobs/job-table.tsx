@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { orgJobs } from "./data";
+import { useJobStore } from "./job-store";
 import styles from "./org-jobs.module.css";
 
 export function JobTable() {
+  const { jobs: orgJobs, ready, error } = useJobStore();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [applied, setApplied] = useState({ query: "", status: "" });
@@ -23,6 +24,14 @@ export function JobTable() {
     setApplied({ query: "", status: "" });
   }
 
+  if (!ready) return <p role="status">일자리 목록을 불러오는 중입니다.</p>;
+
+  if (error)
+    return (
+      <p role="alert" className={styles.formError}>
+        {error}
+      </p>
+    );
   return (
     <>
       <form

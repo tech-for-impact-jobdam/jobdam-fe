@@ -591,3 +591,123 @@
 .matchingDialog button {
   width: 100%;
 }
+
+.editorForm {
+  display: grid;
+  gap: 24px;
+}
+.sectionHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.sectionHeading p {
+  color: #758076;
+  font-size: 13px;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 24px;
+}
+.formField {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  color: #35483b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.formField + .formField {
+  margin-top: 0;
+}
+.panel > .formField + .formField {
+  margin-top: 18px;
+}
+.formField input,
+.formField textarea,
+.formField select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bcc9bb;
+  border-radius: 6px;
+  padding: 11px 12px;
+  background: #fff;
+  color: #27332c;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.formField input,
+.formField select {
+  min-height: 46px;
+}
+.formField textarea {
+  resize: vertical;
+}
+.formField [aria-invalid="true"] {
+  border-color: #a53126;
+}
+.formField textarea:focus-visible {
+  outline: 3px solid #31594a;
+  outline-offset: 3px;
+}
+.fullField {
+  grid-column: 1 / -1;
+}
+.capacityHint {
+  grid-column: 1 / -1;
+  color: #6b766c;
+  font-size: 13px;
+  background: #f0f5ed;
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+.capacityHint strong {
+  color: #31594a;
+  margin-left: 16px;
+}
+.fieldError,
+.formError {
+  color: #a53126;
+  font-size: 13px;
+  font-weight: 400;
+}
+.formMessages {
+  color: #31594a;
+  font-size: 14px;
+}
+.formMessages:empty {
+  display: none;
+}
+.editorForm .detailFooter {
+  margin-top: 0;
+  padding-bottom: 24px;
+}
+@media (max-width: 760px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+  .sectionHeading {
+    align-items: stretch;
+    flex-direction: column;
+    margin-bottom: 18px;
+  }
+}
+
+.pageHeading > div {
+  min-width: 0;
+}
+.pageHeading .eyebrow {
+  overflow-wrap: anywhere;
+}
+
+.formField select {
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23536959' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 16px;
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { orgJobs } from "@/features/org-jobs/data";
+import Link from "next/link";
+import { JobStats } from "@/features/org-jobs/job-stats";
 import { MatchingReviewButton } from "@/features/org-jobs/matching-review-button";
 import { JobTable } from "@/features/org-jobs/job-table";
 import styles from "@/features/org-jobs/org-jobs.module.css";
@@ -15,33 +16,11 @@ export default function OrgJobsPage() {
           <h1>일자리풀</h1>
           <p>확보한 업무와 배치 가능한 인원을 확인합니다.</p>
         </div>
-        <button className={styles.primaryButton} disabled>
-          새 일자리 등록 · 준비 중
-        </button>
+        <Link className={styles.primaryButton} href="/org/jobs/new">
+          새 일자리 등록
+        </Link>
       </div>
-      <section className={styles.stats} aria-label="일자리 현황">
-        <div>
-          <span>확보한 일자리</span>
-          <strong>
-            {orgJobs.length}
-            <small>개</small>
-          </strong>
-        </div>
-        <div>
-          <span>배치 가능 인원</span>
-          <strong>
-            {orgJobs.reduce((total, job) => total + job.capacity, 0)}
-            <small>명</small>
-          </strong>
-        </div>
-        <div>
-          <span>조건 보완 필요</span>
-          <strong>
-            {orgJobs.filter((job) => job.status === "보완 필요").length}
-            <small>개</small>
-          </strong>
-        </div>
-      </section>
+      <JobStats />
       <JobTable />
       <MatchingReviewButton />
       <p className={styles.note}>

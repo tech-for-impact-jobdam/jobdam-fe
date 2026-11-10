@@ -44,3 +44,5 @@ export const orgJobs = jobs.map((job) => ({
   ...requirements[job.id],
   officialEligibility: "해당 사업 참여 자격 충족 및 공식 선발 완료",
 }));
+
+export type OrgJob = (typeof orgJobs)[number];
