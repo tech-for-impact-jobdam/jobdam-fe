@@ -1,0 +1,111 @@
+.button,
+.input,
+.checkboxLabel {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.button {
+  min-height: 52px;
+  padding: 12px 24px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary {
+  background: #245846;
+  color: #fff;
+}
+
+.primary:hover:not(:disabled) {
+  background: #194333;
+}
+
+.secondary {
+  background: #fff;
+  color: #245846;
+  border-color: #245846;
+}
+
+.secondary:hover:not(:disabled) {
+  background: #edf4ef;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button:focus-visible,
+.input:focus-visible,
+.checkbox:focus-visible {
+  outline: 3px solid #245846;
+  outline-offset: 4px;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  color: #202b25;
+}
+
+.label {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.hint {
+  color: #536058;
+}
+
+.error {
+  color: #a12b20;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 12px 16px;
+  border: 1px solid #6b796f;
+  border-radius: 12px;
+  color: #202b25;
+  background: #fff;
+}
+
+.input[aria-invalid="true"] {
+  border: 2px solid #a12b20;
+}
+
+.input:disabled {
+  background: #eef0ed;
+  cursor: not-allowed;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 0;
+  color: #202b25;
+  cursor: pointer;
+}
+
+.checkbox {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-top: 3px;
+  accent-color: #245846;
+}
