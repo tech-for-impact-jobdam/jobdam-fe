@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# JOB담 FE
 
-## Getting Started
+시니어의 경험·역량을 정리하고 중개기관의 일자리 배치 검토를 지원하는 웹 서비스입니다.
+현재는 Next.js 초기 프로젝트와 개발 서버 배포 설정이 준비되어 있습니다.
 
-First, run the development server:
+## 개발 환경
+
+- Node.js 22 (기존 Docker 환경과 동일한 주 버전)
+- pnpm 11.11.0 (`package.json`의 `packageManager` 기준)
+- Next.js App Router, React, TypeScript, Tailwind CSS
+
+## 처음 실행하기
+
+Node.js 22와 pnpm 11.11.0을 준비한 뒤 저장소 폴더에서 실행합니다.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install --frozen-lockfile
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+브라우저에서 <http://localhost:3000>을 엽니다. 현재 기본 화면은 Next.js 예제입니다.
+첫 화면 구현과 실제 인증·API 연결은 다음 작업에서 진행합니다.
+현재 초기 화면 실행에는 환경변수가 필요하지 않습니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 코드 검사
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm format       # 코드 정리
+pnpm check        # 포맷, ESLint, TypeScript 검사
+pnpm build        # 배포용 빌드
+```
 
-## Learn More
+`pnpm typecheck`는 Next.js 경로 타입을 생성한 뒤 타입을 검사합니다.
+현재 Google 폰트를 사용하므로 첫 실행·빌드 시 폰트 다운로드를 위한 인터넷 연결이 필요합니다.
 
-To learn more about Next.js, take a look at the following resources:
+## 폴더
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `app/`: 페이지, 레이아웃, 전역 스타일
+- `public/`: 정적 파일
+- `.github/workflows/deploy-dev.yml`: 개발 서버 수동 배포
+- `docs/worklog/`: 날짜별 작업 기록
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 작업 순서
 
-## Deploy on Vercel
+1. 최신 `main`에서 `type/short-description` 브랜치를 만듭니다.
+2. 한 브랜치에서 한 작업을 진행합니다.
+3. 코드 검사와 빌드를 확인하고 변경사항을 검토합니다.
+4. 커밋과 푸시 후 PR을 만들고, 검토한 뒤 `main`에 합칩니다.
+5. 합친 브랜치는 삭제합니다.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+커밋은 `type: what you did` 형식으로 짧게 작성합니다.
+화면에 보이는 변경은 `CHANGELOG.md`에, 작업한 날의 진행 상황은 `docs/worklog/`에 기록합니다.
+환경변수·API 키·설치된 패키지·빌드 결과는 커밋하지 않습니다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 개발 서버 배포
+
+GitHub Actions의 `Deploy FE to dev`에서 배포할 브랜치를 선택해 수동 실행합니다.
+푸시만으로 배포되지는 않습니다. 개발 서버는 공유 환경이므로 배포 전에 팀과 일정을 조율합니다.
