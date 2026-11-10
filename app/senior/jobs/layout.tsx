@@ -13,18 +13,13 @@ export default function JobsLayout({
       </a>
       <header className={styles.header}>
         <Link href="/senior/jobs" aria-label="JOB담 일자리 목록">
-          JOB<span>담</span>
+          JOB담
         </Link>
-        <span>나의 새로운 일 이야기</span>
+        <span>나의 JOB담</span>
       </header>
       <main id="jobs-content" className={styles.main}>
         {children}
       </main>
-      <footer className={styles.footer}>
-        관심 등록은 참여 신청이 아니에요.
-        <br />
-        최종 배치는 기관 담당자와 함께 확인해요.
-      </footer>
     </div>
   );
 }

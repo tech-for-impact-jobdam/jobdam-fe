@@ -47,6 +47,11 @@ export function JobList() {
           관심 등록한 일자리만 보기
         </Checkbox>
       </section>
+      <p className={styles.participationNote}>
+        관심 등록은 참여 신청이 아니에요.
+        <br />
+        최종 배치는 기관 담당자와 함께 확인해요.
+      </p>
       <p className={styles.count} role="status">
         {visible.length}개의 일자리가 있어요
       </p>
@@ -71,10 +76,10 @@ export function JobList() {
               </dl>
               <div className={styles.actions}>
                 <Link
-                  className={styles.detailLink}
+                  className={styles.detailButton}
                   href={`/senior/jobs/${job.id}`}
                 >
-                  어떤 일인지 보기 <span aria-hidden="true">→</span>
+                  어떤 일인지 보기
                   <span className={styles.srOnly}> · {job.title}</span>
                 </Link>
                 <InterestButton id={job.id} title={job.title} />

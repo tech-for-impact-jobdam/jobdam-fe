@@ -18,12 +18,10 @@
 }
 .header > a {
   font-size: 28px;
-  font-weight: 800;
+  font-weight: 900;
+  color: #111;
   text-decoration: none;
   letter-spacing: -1px;
-}
-.header > a span {
-  color: #245846;
 }
 .header > span {
   font-size: 15px;
@@ -131,11 +129,9 @@
   overflow-wrap: anywhere;
 }
 .actions {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   border-top: 1px solid #e5e9e1;
   padding-top: 20px;
 }
@@ -177,12 +173,7 @@
   background: #fff;
   border: 1px solid #dce3d9;
 }
-.footer {
-  text-align: center;
-  padding: 16px 24px 40px;
-  color: #536058;
-  font-size: 16px;
-}
+
 .shell a:focus-visible,
 .shell button:focus-visible {
   outline: 3px solid #245846;
@@ -227,7 +218,42 @@
     grid-template-columns: 90px 1fr;
     gap: 8px;
   }
-  .actions {
-    flex-direction: column;
-  }
+}
+
+.participationNote {
+  margin: 16px 0 24px;
+  padding: 16px 18px;
+  border-left: 3px solid #aab8ac;
+  background: #eef1eb;
+  color: #384c3e;
+  font-size: 16px;
+}
+.detailButton,
+.interestButton {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-radius: 7px;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.detailButton {
+  color: #fff;
+  background: #31594a;
+  text-decoration: none;
+}
+.detailButton:hover {
+  background: #244537;
+}
+.interestControl {
+  width: 100%;
+  min-width: 0;
+}
+.interestButton svg {
+  flex-shrink: 0;
 }

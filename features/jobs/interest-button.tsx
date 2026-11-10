@@ -11,9 +11,10 @@ export function InterestButton({ id, title }: { id: string; title: string }) {
   const [message, setMessage] = useState("");
 
   return (
-    <div>
+    <div className={styles.interestControl}>
       <Button
         variant="secondary"
+        className={styles.interestButton}
         aria-pressed={selected}
         aria-label={`${title} 관심 ${selected ? "취소" : "등록"}`}
         onClick={() => {
@@ -27,7 +28,19 @@ export function InterestButton({ id, title }: { id: string; title: string }) {
           );
         }}
       >
-        <span aria-hidden="true">{selected ? "♥" : "♡"}</span>{" "}
+        <svg
+          aria-hidden="true"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill={selected ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M20.8 4.8a5.7 5.7 0 0 0-8.1 0L12 5.5l-.7-.7a5.7 5.7 0 0 0-8.1 8.1L12 21l8.8-8.1a5.7 5.7 0 0 0 0-8.1Z" />
+        </svg>
         {selected ? "관심 등록됨" : "관심 있어요"}
       </Button>
       <p role="status" className={styles.feedback}>

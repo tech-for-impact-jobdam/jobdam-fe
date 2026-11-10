@@ -16,10 +16,6 @@ export default function JobsPage() {
           마음에 드는 일은 관심 목록에 담아둘 수 있어요.
         </p>
       </div>
-      <aside className={styles.notice}>
-        화면 확인을 위한 예시 일자리예요. 실제 모집 공고가 아니며, 관심 목록은
-        이 브라우저에만 저장돼요.
-      </aside>
       <JobList />
     </>
   );
