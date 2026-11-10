@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { talents } from "@/features/org-talents/data";
+import { TalentStats } from "@/features/org-talents/talent-stats";
 import { TalentTable } from "@/features/org-talents/talent-table";
 import { TalentMatchingButton } from "@/features/org-talents/talent-matching-button";
 import styles from "@/features/org-jobs/org-jobs.module.css";
@@ -15,36 +15,7 @@ export default function TalentPool() {
           <p>우리 기관 담당 시니어의 경험·희망조건과 확인 상태를 조회합니다.</p>
         </div>
       </div>
-      <section className={styles.stats} aria-label="담당 시니어 현황">
-        <div>
-          <span>담당 시니어</span>
-          <strong>
-            {talents.length}
-            <small>명</small>
-          </strong>
-        </div>
-        <div>
-          <span>공식 선발 완료</span>
-          <strong>
-            {
-              talents.filter((talent) => talent.selection === "선발 완료")
-                .length
-            }
-            <small>명</small>
-          </strong>
-        </div>
-        <div>
-          <span>추가 확인 필요</span>
-          <strong>
-            {
-              talents.filter(
-                (talent) => talent.verification === "추가 확인 필요",
-              ).length
-            }
-            <small>명</small>
-          </strong>
-        </div>
-      </section>
+      <TalentStats />
       <TalentTable />
       <TalentMatchingButton />
     </>

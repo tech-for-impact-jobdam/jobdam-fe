@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { talents } from "./data";
+import { useTalentReviews } from "./review-store";
 import styles from "@/features/org-jobs/org-jobs.module.css";
 import talentStyles from "./talents.module.css";
 
@@ -20,6 +20,7 @@ const empty: Filters = {
 };
 
 export function TalentTable() {
+  const { talents, ready, error } = useTalentReviews();
   const [filters, setFilters] = useState(empty);
   const [applied, setApplied] = useState(empty);
   const filtered = talents.filter(
@@ -33,6 +34,13 @@ export function TalentTable() {
   );
   const update = (key: keyof Filters, value: string) =>
     setFilters((current) => ({ ...current, [key]: value }));
+  if (!ready) return <p role="status">인력풀을 불러오는 중입니다.</p>;
+  if (error)
+    return (
+      <p role="alert" className={styles.formError}>
+        {error}
+      </p>
+    );
   return (
     <>
       <form

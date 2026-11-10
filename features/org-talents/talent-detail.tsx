@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ReviewForm } from "./review-form";
+import { useTalentReviews } from "./review-store";
 import type { Talent } from "./data";
 import styles from "@/features/org-jobs/org-jobs.module.css";
 import talentStyles from "./talents.module.css";
@@ -9,6 +11,11 @@ import talentStyles from "./talents.module.css";
 const tabs = ["업무 프로필", "수행조건", "행정·선발", "증빙·검증"];
 export function TalentDetail({ talent }: { talent: Talent }) {
   const [active, setActive] = useState(0);
+  const reviews = useTalentReviews();
+  const verification = reviews.ready
+    ? (reviews.talents.find((item) => item.id === talent.id)?.verification ??
+      talent.verification)
+    : talent.verification;
   return (
     <>
       <Link href="/org/talents" className={styles.backLink}>
@@ -33,12 +40,12 @@ export function TalentDetail({ talent }: { talent: Talent }) {
           </span>
           <span
             className={
-              talent.verification === "기관 확인 완료"
+              verification === "기관 확인 완료"
                 ? styles.goodBadge
                 : talentStyles.neutralBadge
             }
           >
-            {talent.verification}
+            {verification}
           </span>
         </div>
       </div>
@@ -261,6 +268,7 @@ export function TalentDetail({ talent }: { talent: Talent }) {
           </section>
         )}
       </div>
+      <ReviewForm talentId={talent.id} section={tabs[active]} />
       <div className={styles.detailFooter}>
         <Link href="/org/talents" className={styles.outlineButton}>
           목록으로

@@ -148,3 +148,76 @@
   background: #fff5e4;
   border-color: #efdbb5;
 }
+
+.reviewPanel {
+  margin-top: 28px;
+}
+.reviewNote {
+  margin-top: 10px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #bcc9bb;
+  border-radius: 7px;
+  background: #fff;
+  color: #27332c;
+  font-size: 15px;
+  line-height: 1.7;
+  resize: vertical;
+}
+.reviewNote:focus-visible {
+  outline: 3px solid #31594a;
+  outline-offset: 3px;
+}
+.reviewNote[aria-invalid="true"] {
+  border-color: #a53126;
+}
+.reviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+.reviewMessage {
+  color: #31594a;
+  font-size: 14px;
+  margin-top: 12px;
+}
+.reviewHistory {
+  border-top: 1px solid #e0e5dc;
+  margin-top: 28px;
+  padding-top: 22px;
+}
+.reviewHistory h3 {
+  font-weight: 700;
+  font-size: 15px;
+}
+.reviewHistory h3 span {
+  color: #758076;
+  font-weight: 400;
+  margin-left: 6px;
+  font-size: 13px;
+}
+.reviewHistory ol {
+  list-style: none;
+  padding: 0;
+}
+.reviewHistory li {
+  padding: 18px 0;
+  border-bottom: 1px solid #edf0e9;
+}
+.historyHeading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #6b766c;
+}
+.historyHeading time {
+  margin-left: auto;
+}
+.reviewHistory li p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+}
