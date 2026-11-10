@@ -137,3 +137,14 @@
     grid-column: 1;
   }
 }
+
+.tags > .aiSource {
+  color: #75588b;
+  background: #f1eafa;
+  border-color: #dfd0ed;
+}
+.tags > .pendingReview {
+  color: #805d20;
+  background: #fff5e4;
+  border-color: #efdbb5;
+}

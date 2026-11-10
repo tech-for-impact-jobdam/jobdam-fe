@@ -16,12 +16,9 @@ export function TalentDetail({ talent }: { talent: Talent }) {
       </Link>
       <div className={styles.pageHeading}>
         <div>
+          <h1>{talent.name} · 시니어 상세</h1>
           <p className={styles.eyebrow}>
             가상 프로필 {talent.id.toUpperCase()} · 대전중구시니어클럽 담당
-          </p>
-          <h1>{talent.name} · 시니어 상세</h1>
-          <p>
-            {talent.experience} · {talent.schedule}
           </p>
         </div>
         <div className={talentStyles.statuses}>
@@ -103,8 +100,24 @@ export function TalentDetail({ talent }: { talent: Talent }) {
                 ))}
               </div>
               <div className={talentStyles.tags}>
-                <span>{talent.skillSource}</span>
-                <span>{talent.skillReview}</span>
+                <span
+                  className={
+                    talent.skillSource === "AI 추출 후보"
+                      ? talentStyles.aiSource
+                      : undefined
+                  }
+                >
+                  {talent.skillSource}
+                </span>
+                <span
+                  className={
+                    talent.skillReview === "기관 미검토"
+                      ? talentStyles.pendingReview
+                      : undefined
+                  }
+                >
+                  {talent.skillReview}
+                </span>
               </div>
               <details className={talentStyles.evidence}>
                 <summary>경험 근거·원문 보기</summary>
