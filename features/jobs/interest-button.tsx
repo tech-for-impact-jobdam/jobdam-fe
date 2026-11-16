@@ -49,11 +49,7 @@ export function InterestButton({
         >
           <path d="M20.8 4.8a5.7 5.7 0 0 0-8.1 0L12 5.5l-.7-.7a5.7 5.7 0 0 0-8.1 8.1L12 21l8.8-8.1a5.7 5.7 0 0 0 0-8.1Z" />
         </svg>
-        {selected
-          ? "관심 등록 취소"
-          : detail
-            ? "이 일에 관심 있어요"
-            : "관심 있어요"}
+        {selected ? "관심 등록 취소" : detail ? "관심 등록" : "관심 등록"}
       </Button>
       <p role="status" className={styles.feedback}>
         {message}

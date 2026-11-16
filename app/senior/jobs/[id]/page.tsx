@@ -1,88 +1,67 @@
 import Link from "next/link";
+import { Vacancy } from "@/features/senior/vacancy";
 import { notFound } from "next/navigation";
-import { jobs } from "@/features/jobs/data";
+import { seniorJobs } from "@/features/senior/jobs-data";
 import { InterestButton } from "@/features/jobs/interest-button";
-import styles from "@/features/jobs/jobs.module.css";
-
+import s from "@/features/senior/senior.module.css";
 export function generateStaticParams() {
-  return jobs.map(({ id }) => ({ id }));
+  return seniorJobs.map(({ id }) => ({ id }));
 }
-
-export default async function JobDetail({
+export default async function Page({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const job = jobs.find((item) => item.id === id);
+  const job = seniorJobs.find((item) => item.id === id);
   if (!job) notFound();
-
   return (
     <>
-      <Link className={styles.backLink} href="/senior/jobs">
-        ← 일자리 목록으로
-      </Link>
-      <div className={styles.intro}>
-        <p className={styles.eyebrow}>{job.category}</p>
-        <h1>{job.title}</h1>
-        <p className={styles.jobSource}>{job.region} · 기관이 확보한 일자리</p>
-      </div>
-      <section className={`${styles.card} ${styles.taskCard}`}>
-        <h2>어떤 일을 하나요?</h2>
-        <ol className={styles.taskList}>
-          {job.tasks.map((task, index) => (
-            <li key={task}>
-              <span aria-hidden="true" className={styles.taskNumber}>
-                {index + 1}
-              </span>
-              <span>{task}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <section className={styles.card}>
-        <h2>일하는 조건</h2>
-        <dl className={styles.detailFacts}>
-          <div>
-            <dt>지역</dt>
-            <dd>{job.region}</dd>
-          </div>
-          <div>
-            <dt>요일·시간</dt>
-            <dd>{job.schedule}</dd>
-          </div>
-          <div>
-            <dt>활동비·보수</dt>
-            <dd>{job.compensation}</dd>
-          </div>
-          <div>
-            <dt>배치 가능 인원</dt>
-            <dd>{job.capacity}명</dd>
-          </div>
+      <h1>{job.title}</h1>
+      <p className={s.muted}>기관이 확보한 일자리</p>
+      <section className={s.card}>
+        <h2>하는 일</h2>
+        <p>{job.tasks.join(" · ")}</p>
+        <dl>
+          <dt>근무지역</dt>
+          <dd>{job.region}</dd>
+          <dt>요일·시간</dt>
+          <dd>{job.schedule}</dd>
+          <dt>보수</dt>
+          <dd>{job.compensation} (가상 예시)</dd>
+          <dt>사업 유형</dt>
+          <dd>{job.category}</dd>
+          <dt>남은 인원</dt>
+          <dd>
+            <Vacancy jobId={job.id} base={job.capacity} />
+          </dd>
         </dl>
       </section>
-      <section className={styles.card}>
-        <h2>함께 확인할 조건</h2>
-        <ul className={styles.conditionList}>
-          {job.conditions.map((condition) => (
-            <li key={condition}>{condition}</li>
-          ))}
-        </ul>
-        <p className={styles.qualificationNote}>
-          공식 참여 자격은 담당 기관에서 확인합니다.
-        </p>
+      <section className={s.card}>
+        <h2>근무조건</h2>
+        {job.requirements.length ? (
+          <dl>
+            {job.requirements.map((r) => (
+              <div key={r.question}>
+                <dt>{r.question}</dt>
+                <dd>{r.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <ul>
+            {job.conditions.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        )}
+        <p>받을 수 있는 지원</p>
+        <strong>{job.support}</strong>
       </section>
-      <aside className={styles.participationNote}>
-        관심 등록은 참여 신청이 아니에요.
-        <br />
-        최종 배치는 기관 담당자와 함께 확인해요.
-      </aside>
-      <div className={styles.detailActions}>
-        <InterestButton id={job.id} title={job.title} detail />
-        <Link href="/senior/jobs" className={styles.listButton}>
-          목록으로 돌아가기
-        </Link>
-      </div>
+      <InterestButton id={job.id} title={job.title} detail />
+      <Link className={s.secondary} href="/senior/jobs">
+        목록으로
+      </Link>
     </>
   );
 }

@@ -92,3 +92,15 @@ node --experimental-strip-types --test features/org-jobs/editor-model.test.mjs
 마지막 기록이 프로필의 정보 확인 상태·목록 필터·현황에 반영됩니다.
 공식 선발 상태와 항목별 AI/OCR 출처·본인 확인·기관 증빙 검토 상태는 자동 변경하지 않습니다.
 실제 담당자 인증·서버 감사 이력은 미연결이며 현재 담당자는 시연용 이담당입니다.
+
+## 어르신 웹앱 최신 흐름
+
+- 브랜치: `feat/senior-webapp-flow` (기준: `feat/org-talent-pool`)
+- 시작: <http://localhost:3000/senior>
+- 홈: `/senior/home`, 내 정보: `/senior/profile`, 인터뷰: `/senior/interview`
+- 경력·서류: `/senior/experience`, 일자리: `/senior/jobs`, 배정 제안: `/senior/assignment`
+- 개발용 홈 상태 체험: `/senior/demo` (프로덕션에서는 404)
+- 기존 하단 준비 안내를 실제 홈·내 정보 링크로 변경. 기관용 mock 데이터와 화면은 그대로 유지.
+- 기존 문서의 '프로필 미구현' 및 하단 준비 안내 설명은 이 브랜치에서 대체됩니다.
+- 실제 API 연결 전 브라우저 시연 저장만 지원. 상세 제한과 검증은 `docs/worklog/2026-11-16-senior-webapp.md` 참고.
+- 사용자 요청대로 GitHub push/PR/main 반영/배포 없이 로컬에서 검토합니다.
