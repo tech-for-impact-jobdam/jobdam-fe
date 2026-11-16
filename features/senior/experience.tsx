@@ -24,6 +24,17 @@ const education: Question[] = [
   { code: "acquired_year", label: "취득·이수 연도", type: "text" },
   { code: "period_note", label: "교육기간·이수시간", type: "text" },
 ];
+const documentTypes = [
+  "주민등록 관련 서류",
+  "건강보험 관련 서류",
+  "연금·수급 관련 서류",
+  "장애·보훈 관련 서류",
+  "취업지원대상 관련 서류",
+  "경력증명서",
+  "교육이수증",
+  "자격증·면허증",
+  "기타 행정서류",
+];
 export function Experience() {
   const store = useSenior();
   if (!store.ready) return <p>정보를 불러오고 있어요.</p>;
@@ -42,13 +53,52 @@ function ExperienceForm() {
   const [tab, setTab] = useState(draft?.tab ?? 0),
     [step, setStep] = useState(draft?.step ?? 0),
     [values, setValues] = useState<Answers>(draft?.answers ?? {}),
-    [message, setMessage] = useState(""),
+    [message, updateMessage] = useState(""),
+    [messageError, setMessageError] = useState(false),
+    [documentKind, setDocumentKind] = useState(
+      draft?.documentKind ?? documentTypes[0],
+    ),
     [file, setFile] = useState(""),
     [ocr, setOcr] = useState(false),
     [license, setLicense] = useState("한식조리기능사"),
     [year, setYear] = useState("2015"),
     [editId, setEditId] = useState<number | null>(draft?.editId ?? null);
   const exit = useRef<HTMLDialogElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null),
+    cameraInput = useRef<HTMLInputElement>(null);
+  const tabDrafts = useRef<NonNullable<NonNullable<typeof draft>["tabs"]>>(
+    draft?.tabs ?? {},
+  );
+  function setMessage(text: string, error = false) {
+    updateMessage(text);
+    setMessageError(error);
+  }
+  function selectTab(next: number) {
+    if (next === tab) {
+      if (next === 2) {
+        setStep(0);
+        setOcr(false);
+        setMessage("");
+      }
+      return;
+    }
+    tabDrafts.current[tab] = { answers: values, step, editId };
+    const nextDraft = tabDrafts.current[next];
+    setTab(next);
+    setStep(next === 2 ? 0 : (nextDraft?.step ?? 0));
+    setValues(nextDraft?.answers ?? {});
+    setEditId(nextDraft?.editId ?? null);
+    setOcr(false);
+    setMessage("");
+  }
+  const feedback = message ? (
+    <p
+      role={messageError ? "alert" : "status"}
+      className={messageError ? s.error : s.notice}
+    >
+      {message}
+    </p>
+  ) : null;
   const questions = tab === 1 ? education : experienceQuestions,
     q = questions[Math.min(step, questions.length - 1)];
   function change(code: string, value: Answer) {
@@ -56,20 +106,25 @@ function ExperienceForm() {
   }
   function saveExperience(data: Answers = values) {
     if (!answered(data.title) && !answered(data.description)) {
-      setMessage("경험 내용이나 이름을 하나 이상 적어 주세요.");
+      setMessage("경험 내용이나 이름을 하나 이상 적어 주세요.", true);
       return false;
     }
     const list = store.data.experiences.slice();
     const entry = {
       ...data,
       experience_type:
-        data.experience_type || (tab === 1 ? "LICENSE" : "CAREER"),
+        data.experience_type ||
+        (tab === 1
+          ? data.experience_kind === "교육 이수"
+            ? "EDUCATION"
+            : "LICENSE"
+          : "CAREER"),
       source: data.source || "SELF",
     };
     if (editId === null) list.push(entry);
     else list[editId] = entry;
     if (!store.save({ experiences: list, experienceDraft: undefined })) {
-      setMessage("저장하지 못했어요. 입력 내용은 유지돼요.");
+      setMessage("저장하지 못했어요. 입력 내용은 유지돼요.", true);
       return false;
     }
     setValues({});
@@ -87,7 +142,7 @@ function ExperienceForm() {
       ) ||
       f.size > 10 * 1024 * 1024
     ) {
-      setMessage("10MB 이하의 JPG·PNG·WEBP·PDF 파일을 선택해 주세요.");
+      setMessage("10MB 이하의 JPG·PNG·WEBP·PDF 파일을 선택해 주세요.", true);
       return;
     }
     setFile(f.name);
@@ -105,20 +160,7 @@ function ExperienceForm() {
             key={name}
             role="tab"
             aria-selected={tab === i}
-            onClick={() => {
-              if (Object.values(values).some(answered) && tab !== i) {
-                setMessage(
-                  "작성 중인 내용을 저장하거나 나가기에서 임시저장한 뒤 종류를 바꿔주세요.",
-                );
-                return;
-              }
-              setTab(i);
-              setStep(0);
-              setValues({});
-              setOcr(false);
-              setEditId(null);
-              setMessage("");
-            }}
+            onClick={() => selectTab(i)}
           >
             {name}
           </button>
@@ -130,18 +172,9 @@ function ExperienceForm() {
             {step + 1} / {questions.length}
           </p>
           <Field question={q} answers={values} onChange={change} />
-          <details>
-            <summary>서류로 등록하기</summary>
-            <p>서류를 선택하고 추출된 내용을 한 항목씩 확인해 주세요.</p>
-            <label className={s.field}>
-              사진·PDF 선택
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(e) => chooseFile(e.target.files?.[0])}
-              />
-            </label>
-          </details>
+          <button className={s.secondary} onClick={() => selectTab(2)}>
+            서류로 등록하기
+          </button>
           <div className={s.nav}>
             <button
               className={s.secondary}
@@ -161,42 +194,120 @@ function ExperienceForm() {
               {step === questions.length - 1 ? "저장" : "다음"}
             </button>
           </div>
+          {!ocr && feedback}
         </>
       )}
       {tab === 2 && (
-        <section className={s.upload}>
-          <h2>서류에서 정보 가져오기</h2>
-          <label className={s.field}>
-            사진·PDF 선택
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              onChange={(e) => chooseFile(e.target.files?.[0])}
+        <>
+          {step === 0 ? (
+            <Field
+              clearable={false}
+              question={{
+                code: "document_kind",
+                label: "어떤 서류인가요?",
+                type: "single",
+                options: documentTypes,
+              }}
+              answers={{ document_kind: documentKind }}
+              onChange={(_, value) => {
+                setDocumentKind(String(value));
+                setMessage("");
+              }}
             />
-          </label>
-          <label className={s.field}>
-            카메라로 촬영
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(e) => chooseFile(e.target.files?.[0])}
-            />
-          </label>
-        </section>
+          ) : (
+            <section className={s.upload}>
+              <h2>
+                {documentKind}
+                {documentKind.endsWith("증") ? "을" : "를"} 올려주세요.
+              </h2>
+              <input
+                ref={cameraInput}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: "none" }}
+                onChange={(e) => chooseFile(e.target.files?.[0])}
+              />
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                style={{ display: "none" }}
+                onChange={(e) => chooseFile(e.target.files?.[0])}
+              />
+              <button
+                className={s.secondary}
+                onClick={() => cameraInput.current?.click()}
+              >
+                사진 찍기
+              </button>
+              <button
+                className={s.secondary}
+                onClick={() => fileInput.current?.click()}
+              >
+                파일 올리기
+              </button>
+              <p className={s.muted}>사진 · PDF · 최대 10MB</p>
+              {file && <p>{file} · 업로드 전</p>}
+            </section>
+          )}
+          <button
+            className={`${s.textButton} ${s.centerLink}`}
+            onClick={() => router.push("/senior/profile")}
+          >
+            서류는 나중에 등록하기
+          </button>
+          <div className={s.nav}>
+            <button
+              className={s.secondary}
+              onClick={() => (step ? setStep(0) : selectTab(0))}
+            >
+              이전
+            </button>
+            <button
+              className={s.button}
+              onClick={() => {
+                if (!step) {
+                  if (!documentKind) {
+                    setMessage("서류 종류를 선택해 주세요.", true);
+                    return;
+                  }
+                  setStep(1);
+                  setMessage("");
+                } else
+                  setMessage(
+                    file
+                      ? "실제 업로드·OCR은 연결 준비 중이에요. 아래 예시 체험으로 확인 과정을 볼 수 있어요."
+                      : "사진을 찍거나 파일을 선택해 주세요.",
+                    !file,
+                  );
+              }}
+            >
+              다음
+            </button>
+          </div>
+          {!ocr && feedback}
+          {step > 0 && (
+            <details>
+              <summary>OCR 예시 체험 (실제 분석 아님)</summary>
+              <p className={s.muted}>
+                선택한 서류를 분석하지 않고 가상 결과를 보여줘요.
+              </p>
+              <button
+                className={s.secondary}
+                onClick={() => {
+                  setOcr(true);
+                  setMessage(
+                    "가상 서류의 예시 결과예요. 선택한 파일을 분석한 결과가 아니에요.",
+                  );
+                }}
+              >
+                예시 서류로 OCR 확인
+              </button>
+            </details>
+          )}
+        </>
       )}
-      {file && <p>{file} · 업로드 전</p>}
-      <button
-        className={s.secondary}
-        onClick={() => {
-          setOcr(true);
-          setMessage(
-            "가상 서류의 예시 결과예요. 선택한 파일을 분석한 결과가 아니에요.",
-          );
-        }}
-      >
-        예시 서류로 OCR 확인
-      </button>
       {ocr && (
         <section className={s.card}>
           <span className={s.badge}>OCR 추출 예시 · 확인 전</span>
@@ -223,7 +334,7 @@ function ExperienceForm() {
                 !/^\d{4}$/.test(year) ||
                 Number(year) > new Date().getFullYear()
               ) {
-                setMessage("자격명과 올바른 취득연도를 입력해 주세요.");
+                setMessage("자격명과 올바른 취득연도를 입력해 주세요.", true);
                 return;
               }
               const item = {
@@ -243,22 +354,21 @@ function ExperienceForm() {
           >
             내용이 맞아요 · 프로필 반영
           </button>
+          {feedback}
         </section>
       )}
+      <Link
+        className={`${s.textButton} ${s.centerLink}`}
+        href="/senior/profile"
+      >
+        기본정보·희망조건 보기
+      </Link>
       <button
         className={`${s.textButton} ${s.exit}`}
         onClick={() => exit.current?.showModal()}
       >
         나가기
       </button>
-      <Link className={s.secondary} href="/senior/profile">
-        기본정보·희망조건 보기
-      </Link>
-      {message && (
-        <p role="status" className={s.notice}>
-          {message}
-        </p>
-      )}
       {store.data.experiences.length > 0 && (
         <section className={s.card}>
           <h2>저장한 경력·자격</h2>
@@ -303,7 +413,17 @@ function ExperienceForm() {
           onClick={() => {
             if (
               store.save({
-                experienceDraft: { answers: values, step, tab, editId },
+                experienceDraft: {
+                  answers: values,
+                  step,
+                  tab,
+                  editId,
+                  documentKind,
+                  tabs: {
+                    ...tabDrafts.current,
+                    [tab]: { answers: values, step, editId },
+                  },
+                },
               })
             ) {
               exit.current?.close();

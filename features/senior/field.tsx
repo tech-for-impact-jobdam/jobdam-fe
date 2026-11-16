@@ -7,8 +7,10 @@ export function Field({
   question: q,
   answers,
   onChange,
+  clearable = true,
 }: {
   question: Question;
+  clearable?: boolean;
   answers: Answers;
   onChange: (code: string, value: Answer) => void;
 }) {
@@ -53,7 +55,7 @@ export function Field({
             onChange={(value) => onChange("PREFERRED_TASKS_note", value)}
           />
         )}
-        {q.type === "single" && !q.required && (
+        {q.type === "single" && !q.required && clearable && (
           <button
             type="button"
             className={s.textButton}

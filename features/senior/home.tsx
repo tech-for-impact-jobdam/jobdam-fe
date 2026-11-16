@@ -26,10 +26,10 @@ export function Home() {
       {state === "incomplete" ? (
         <>
           <section className={`${s.card} ${s.highlight}`}>
-            <h2>프로필 작성 중</h2>
             <p className={s.warning}>
               <span aria-hidden="true">⚠</span> 아직 일자리에 지원할 수 없어요
             </p>
+            <h2>프로필 작성 중</h2>
 
             <p>
               필수정보를 모두 채우면
@@ -69,15 +69,14 @@ export function Home() {
               <br />
               알맞은 일자리를 찾는 데 도움이 돼요.
             </p>
-            <Link className={s.button} href="/senior/interview">
-              추가 질문에 답하기
-            </Link>
-            <Link className={s.secondary} href="/senior/experience">
+            <Link className={s.button} href="/senior/experience">
               경력정보 추가하기
             </Link>
           </section>
           <section className={`${s.card} ${s.highlight}`}>
-            <span className={s.badge}>일자리 지원 가능</span>
+            <p className={s.eligible}>
+              <span aria-hidden="true">✓</span> 일자리 지원 가능
+            </p>
             <h2>필수 프로필 작성 완료</h2>
             <div className={s.progress}>
               <span>필수정보 완성도</span>

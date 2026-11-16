@@ -523,3 +523,20 @@
 .jobRequirements dt {
   word-break: keep-all;
 }
+
+.eligible {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: #31594a;
+  color: #fff;
+  font-size: 21px;
+  font-weight: 750;
+}
+.centerLink {
+  text-align: center;
+  width: 100%;
+  font-weight: 700;
+}

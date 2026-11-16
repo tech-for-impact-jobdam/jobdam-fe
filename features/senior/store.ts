@@ -16,6 +16,11 @@ export type SeniorData = {
     step: number;
     tab: number;
     editId?: number | null;
+    tabs?: Record<
+      number,
+      { answers: Answers; step: number; editId: number | null }
+    >;
+    documentKind?: string;
   };
   publicFields: string[];
   marketing: boolean;

@@ -237,11 +237,6 @@ export function Profile({
                   />
                 </>
               )}
-              {progress.percent === 100 && (
-                <Link href="/senior/interview" className={s.secondary}>
-                  추가 질문에 답하기
-                </Link>
-              )}
             </>
           )}
           <button
