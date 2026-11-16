@@ -411,3 +411,25 @@
   font-size: 19px;
   margin-top: 24px;
 }
+
+.microphone {
+  box-shadow:
+    0 0 0 12px #31594a14,
+    0 0 0 24px #31594a08;
+  margin: 28px auto;
+}
+.voicePanel > strong {
+  color: #31594a;
+}
+.compactOptions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.compactOptions label {
+  font-size: 21px;
+  padding: 14px 10px;
+  gap: 9px;
+  align-items: center;
+}
+.compactOptions input {
+  margin-top: 0;
+}

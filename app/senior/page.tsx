@@ -28,9 +28,9 @@ export default function Landing() {
             target="_blank"
             rel="noreferrer"
             className={s.secondary}
-            aria-label="정부24 발급 (새 창에서 열기)"
+            aria-label="정부24 발급 안내 (새 창에서 열기)"
           >
-            정부24 발급 ↗
+            정부24 발급 안내 ↗
           </a>
         </details>
       </section>

@@ -26,7 +26,12 @@ const steps: Step[] = [
     stage: 2,
   },
   ...storyQuestions.map((label, i) => ({
-    question: { code: `story_${i}`, label, type: "story" as const },
+    question: {
+      code: `story_${i}`,
+      label,
+      type: "story" as const,
+      required: i === 2,
+    },
     stage: 2,
   })),
   ...storyQuestions.map((_, i) => ({
@@ -116,7 +121,13 @@ function InterviewForm({
     setAnswers((prev) => ({ ...prev, [code]: value }));
   }
   function move(next: number) {
-    setIndex(next);
+    const direction = next > index ? 1 : -1;
+    while (
+      queue[next]?.summary &&
+      !answered(answers[queue[next].question.code])
+    )
+      next += direction;
+    setIndex(Math.max(0, Math.min(next, queue.length - 1)));
     setError("");
     setVoice(true);
     setVoiceNotice(false);
@@ -124,7 +135,11 @@ function InterviewForm({
   }
   function advance(skip = false) {
     if (!skip && q.required && !answered(answers[q.code])) {
-      setError(`${q.label} 항목을 입력하거나 선택해 주세요.`);
+      setError(
+        q.type === "story"
+          ? "답변을 입력해 주세요. 경험이 없다면 ‘없음’이라고 적어 주세요."
+          : `${q.label} 항목을 입력하거나 선택해 주세요.`,
+      );
       return;
     }
     if (index === queue.length - 1) finish(false);
@@ -169,8 +184,8 @@ function InterviewForm({
       {q.type === "intro" ? (
         <p>
           직장에서 하신 일, 집안일이나 이웃을 도왔던 경험을 들려주세요. 세 가지
-          질문에 말로 하거나 직접 써 주세요. 생각나지 않으면 다음으로 넘어가도
-          괜찮아요.
+          질문에 말로 하거나 직접 써 주세요. 앞의 두 질문은 나중에 답할 수
+          있어요. 마지막 질문에는 직접 해보신 일을 한 가지 이상 적어 주세요.
         </p>
       ) : q.type === "story" ? (
         <>
@@ -236,31 +251,19 @@ function InterviewForm({
               onChange={change}
             />
           )}
-          <button
-            className={`${s.textButton} ${s.exit}`}
-            onClick={() => advance(true)}
-          >
-            다음에 답하기
-          </button>
-          <details>
-            <summary>AI 분석 선택 동의</summary>
-            <label className={s.check}>
-              <input
-                type="checkbox"
-                checked={store.data.aiConsent}
-                onChange={(e) => {
-                  if (!store.save({ aiConsent: e.target.checked }))
-                    setError("동의를 저장하지 못했어요.");
-                }}
-              />
-              <span>
-                [선택] 답변을 AI로 분석해 프로필을 정리하는 데 동의합니다
-              </span>
-            </label>
-            <p className={s.muted}>
-              현재는 AI를 호출하지 않고 직접 입력한 원문을 확인해요.
+          {q.required ? (
+            <p className={s.notice}>
+              필수 질문이에요. 직접 해보신 일을 한 가지 이상 알려주세요. 경험이
+              없다면 ‘없음’이라고 적어 주세요.
             </p>
-          </details>
+          ) : (
+            <button
+              className={`${s.textButton} ${s.exit}`}
+              onClick={() => advance(true)}
+            >
+              다음에 답하기
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -280,12 +283,12 @@ function InterviewForm({
       <div className={s.nav}>
         <button
           className={s.secondary}
-          disabled={index === 0}
           onClick={() => {
-            move(index - 1);
+            if (index === 0) dialog.current?.showModal();
+            else move(index - 1);
           }}
         >
-          이전
+          {index === 0 ? "나가기" : "이전"}
         </button>
         <button className={s.button} onClick={() => advance()}>
           {q.type === "intro"
@@ -299,12 +302,14 @@ function InterviewForm({
                   : "다음"}
         </button>
       </div>
-      <button
-        className={`${s.textButton} ${s.exit}`}
-        onClick={() => dialog.current?.showModal()}
-      >
-        나가기
-      </button>
+      {index > 0 && (
+        <button
+          className={`${s.textButton} ${s.exit}`}
+          onClick={() => dialog.current?.showModal()}
+        >
+          나가기
+        </button>
+      )}
       <dialog ref={dialog} className={s.dialog} aria-labelledby="exit-title">
         <h2 id="exit-title">작성한 내용을 저장할까요?</h2>
         <p>저장하지 않으면 지금까지 작성한 내용은 모두 사라집니다.</p>

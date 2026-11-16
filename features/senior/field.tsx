@@ -22,7 +22,9 @@ export function Field({
     return (
       <fieldset className={s.field}>
         <legend>{label}</legend>
-        <div className={s.options}>
+        <div
+          className={`${s.options} ${q.options?.every((option) => option.length <= 8) ? s.compactOptions : ""}`}
+        >
           {q.options?.map((option) => (
             <label key={option}>
               <input
