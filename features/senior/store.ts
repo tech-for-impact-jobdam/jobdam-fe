@@ -23,6 +23,12 @@ export type SeniorData = {
   termsAt: string | null;
   privacyAt?: string;
   consentVersion?: string;
+  consentHistory?: {
+    subject: string;
+    value: string;
+    at: string;
+    version?: string;
+  }[];
   homeState: HomeState;
   proposal: {
     jobId: string;

@@ -311,3 +311,22 @@ export function toggleOption(current: Answer | undefined, option: string) {
   if (["없음", "상관없음"].includes(option)) return [option];
   return [...values.filter((v) => !["없음", "상관없음"].includes(v)), option];
 }
+
+export const profileQuestions = Array.from(
+  new Map(
+    [
+      ...initialQuestions.filter((q) => q.type !== "story"),
+      {
+        code: "story_2",
+        label: "직접 맡아 하신 일",
+        type: "story" as const,
+        required: true,
+      },
+      ...basicQuestions,
+      ...workQuestions,
+    ].map((q) => [q.code, q]),
+  ).values(),
+);
+export function remainingQuestions(answers: Answers) {
+  return profileQuestions.filter((q) => !answered(answers[q.code]));
+}

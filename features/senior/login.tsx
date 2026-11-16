@@ -94,6 +94,15 @@ export function Login() {
         termsAt: new Date().toISOString(),
         privacyAt: new Date().toISOString(),
         consentVersion: "local-draft-2026-11-16",
+        consentHistory: [
+          ...(next.consentHistory ?? []),
+          {
+            subject: "필수 이용약관·개인정보 수집·이용",
+            value: "동의",
+            at: new Date().toISOString(),
+            version: "local-draft-2026-11-16",
+          },
+        ],
       })
     ) {
       setError("저장하지 못했어요. 다시 시도해 주세요.");

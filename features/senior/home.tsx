@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSenior } from "./store";
+import { remainingQuestions } from "./questions";
 import { completion } from "./completion";
 import s from "./senior.module.css";
 export function Home() {
@@ -38,7 +39,14 @@ export function Home() {
               max={100}
               value={progress.percent}
             />
-            <Link className={s.button} href="/senior/interview">
+            <Link
+              className={s.button}
+              href={
+                remainingQuestions(d.answers).length || d.draft
+                  ? "/senior/interview"
+                  : "/senior/profile"
+              }
+            >
               프로필 완성하러 가기
             </Link>
           </section>

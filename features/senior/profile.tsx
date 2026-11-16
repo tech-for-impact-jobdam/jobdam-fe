@@ -3,9 +3,11 @@ import Link from "next/link";
 import { useState, useRef } from "react";
 import { useSenior } from "./store";
 import { completion } from "./completion";
+import { ServiceTerms, PrivacyConsent } from "./policies";
 import { Field } from "./field";
 import {
   basicQuestions,
+  remainingQuestions,
   workQuestions,
   preferenceQuestions,
   type Answers,
@@ -18,7 +20,8 @@ export function Profile() {
     [tab, setTab] = useState(0),
     [index, setIndex] = useState(0),
     [values, setValues] = useState<Answers>({}),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [publicDraft, setPublicDraft] = useState<string[] | null>(null);
   const exit = useRef<HTMLDialogElement>(null);
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
   if (store.error)
@@ -32,6 +35,26 @@ export function Profile() {
     groups = [basicQuestions, workQuestions, preferenceQuestions],
     questions = groups[tab],
     q = questions[index];
+  function recordConsent(
+    subject: string,
+    value: string,
+    change: Parameters<typeof store.save>[0],
+  ) {
+    const ok = store.save({
+      ...change,
+      consentHistory: [
+        ...(d.consentHistory ?? []),
+        {
+          subject,
+          value,
+          at: new Date().toISOString(),
+          version: d.consentVersion,
+        },
+      ],
+    });
+    setMessage(ok ? "설정을 저장했어요." : "저장하지 못했어요.");
+    return ok;
+  }
   function save() {
     if (!store.save({ answers: { ...d.answers, ...values } })) {
       setMessage("저장하지 못했어요. 입력 내용은 유지돼요.");
@@ -101,31 +124,30 @@ export function Profile() {
         </>
       ) : (
         <>
-          {!d.interviewSaved ? (
+          {progress.percent < 100 && (
             <section className={`${s.card} ${s.highlight}`}>
-              <h2>
-                프로필 등록을
-                <br />
-                완료해 주세요
-              </h2>
+              <h2>프로필 등록을 완료해 주세요</h2>
+              <p>필수정보 완성도 {progress.percent}%</p>
               <p>
-                인터뷰를 마치면
-                <br />내 정보를 한눈에 볼 수 있어요.
+                {remainingQuestions(d.answers).length
+                  ? "아직 작성하지 않은 정보를 이어서 알려주세요."
+                  : "작성은 마쳤어요. 기관 확인·서류 확인이 남아 있어요."}
               </p>
-              <div className={s.progress}>
-                <span>필수정보 완성도</span>
-                <strong>{progress.percent}%</strong>
-              </div>
-              <progress
-                aria-label="내 프로필 완성도"
-                value={progress.percent}
-                max={100}
-              />
-              <Link className={s.button} href="/senior/interview">
-                프로필 완성하러 가기
+              <Link
+                className={s.button}
+                href={
+                  remainingQuestions(d.answers).length || d.draft
+                    ? "/senior/interview"
+                    : "/senior/experience"
+                }
+              >
+                {remainingQuestions(d.answers).length || d.draft
+                  ? "남은 질문 이어서 작성하기"
+                  : "서류 확인하기"}
               </Link>
             </section>
-          ) : (
+          )}
+          {d.interviewSaved && (
             <>
               {[
                 [
@@ -204,21 +226,45 @@ export function Profile() {
                 <label className={`${s.check} ${s.field}`} key={field}>
                   <input
                     type="checkbox"
-                    checked={d.publicFields.includes(field)}
+                    checked={(publicDraft ?? d.publicFields).includes(field)}
                     onChange={(e) => {
-                      const fields = e.target.checked
-                        ? [...d.publicFields, field]
-                        : d.publicFields.filter((f) => f !== field);
-                      setMessage(
-                        store.save({ publicFields: fields })
-                          ? "공개 범위를 저장했어요."
-                          : "저장하지 못했어요.",
+                      const current = publicDraft ?? d.publicFields;
+                      setPublicDraft(
+                        e.target.checked
+                          ? [...current, field]
+                          : current.filter((f) => f !== field),
                       );
+                      setMessage("");
                     }}
                   />
                   <span>{field} 공개에 동의합니다</span>
                 </label>
               ))}
+              <button
+                className={s.button}
+                onClick={() => {
+                  const selected = publicDraft ?? d.publicFields;
+                  if (
+                    recordConsent(
+                      "프로필 공개 범위",
+                      selected.length ? selected.join(" · ") : "비공개",
+                      { publicFields: selected },
+                    )
+                  ) {
+                    setPublicDraft(null);
+                    setMessage(
+                      "공개 설정을 저장했어요. 현재는 시연용으로만 저장되며 외부에 전달되지 않아요.",
+                    );
+                  }
+                }}
+              >
+                공개 설정 저장
+              </button>
+              {publicDraft !== null && (
+                <p className={s.muted}>
+                  선택한 내용은 저장 버튼을 눌러야 반영돼요.
+                </p>
+              )}
               <p className={s.muted}>
                 {d.publicFields.length
                   ? "선택한 항목만 공개에 동의했어요."
@@ -231,15 +277,23 @@ export function Profile() {
                 필수 이용약관·개인정보 이용:{" "}
                 {d.termsAt ? "동의 완료" : "미동의"}
               </p>
+              <details>
+                <summary>이용약관 보기</summary>
+                <ServiceTerms />
+              </details>
+              <details>
+                <summary>개인정보 수집·이용 내용 보기</summary>
+                <PrivacyConsent />
+              </details>
               <label className={`${s.check} ${s.field}`}>
                 <input
                   type="checkbox"
                   checked={d.marketing}
                   onChange={(e) =>
-                    setMessage(
-                      store.save({ marketing: e.target.checked })
-                        ? "동의를 저장했어요."
-                        : "저장하지 못했어요.",
+                    recordConsent(
+                      "서비스 소식·혜택 안내",
+                      e.target.checked ? "동의" : "철회",
+                      { marketing: e.target.checked },
                     )
                   }
                 />
@@ -250,18 +304,55 @@ export function Profile() {
                   type="checkbox"
                   checked={d.aiConsent}
                   onChange={(e) =>
-                    setMessage(
-                      store.save({ aiConsent: e.target.checked })
-                        ? "동의를 저장했어요."
-                        : "저장하지 못했어요.",
+                    recordConsent(
+                      "인터뷰 AI 분석",
+                      e.target.checked ? "동의" : "철회",
+                      { aiConsent: e.target.checked },
                     )
                   }
                 />
                 <span>[선택] 인터뷰 AI 분석</span>
               </label>
               <p className={s.muted}>
-                선택 항목에 동의하지 않아도 이용할 수 있어요.
+                선택 항목에 동의하지 않아도 이용할 수 있어요. 현재 문자 안내·AI
+                분석은 실행되지 않아요.
               </p>
+              <details>
+                <summary>동의 변경 이력</summary>
+                {d.termsAt && (
+                  <p className={s.muted}>
+                    필수 약관 최근 동의:{" "}
+                    {new Date(d.termsAt).toLocaleString("ko-KR", {
+                      timeZone: "Asia/Seoul",
+                    })}
+                  </p>
+                )}
+                {d.consentHistory?.length ? (
+                  <ul>
+                    {[...d.consentHistory].reverse().map((entry, i) => (
+                      <li key={`${entry.at}-${i}`}>
+                        <strong>
+                          {entry.subject}: {entry.value}
+                        </strong>
+                        <br />
+                        <small>
+                          {new Date(entry.at).toLocaleString("ko-KR", {
+                            timeZone: "Asia/Seoul",
+                          })}
+                          {entry.version
+                            ? ` · ${entry.version.replace("local-draft-", "약관 초안 ")}`
+                            : ""}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>
+                    아직 기록된 변경 이력이 없어요. 이전의 변경 내역은 소급해서
+                    생성하지 않아요.
+                  </p>
+                )}
+              </details>
             </details>
           </section>
         </>

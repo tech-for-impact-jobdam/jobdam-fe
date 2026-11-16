@@ -6,6 +6,7 @@ import { Field } from "./field";
 import { useSenior } from "./store";
 import {
   initialQuestions,
+  profileQuestions,
   storyQuestions,
   answered,
   type Answers,
@@ -52,6 +53,12 @@ const steps: Step[] = [
     .slice(2)
     .map((question, i) => ({ question, stage: i + 3 })),
 ];
+const existingCodes = new Set(steps.map((step) => step.question.code));
+steps.push(
+  ...profileQuestions
+    .filter((q) => !existingCodes.has(q.code))
+    .map((question, i) => ({ question, stage: 12 + i })),
+);
 export function Interview() {
   const store = useSenior();
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
@@ -99,15 +106,28 @@ function InterviewForm({
   const [answers, setAnswers] = useState<Answers>(initial);
   const [pending] = useState(() =>
     saved && !store.data.draft
-      ? steps.filter(
-          (step) =>
-            step.question.type !== "intro" &&
-            !step.summary &&
-            !answered(initial[step.question.code]),
-        )
+      ? steps
+          .filter(
+            (step) =>
+              step.question.type !== "intro" &&
+              !step.summary &&
+              !answered(initial[step.question.code]),
+          )
+          .flatMap((step) =>
+            step.question.type === "story"
+              ? [
+                  step,
+                  ...steps.filter(
+                    (summary) =>
+                      summary.summary &&
+                      summary.question.code === step.question.code,
+                  ),
+                ]
+              : [step],
+          )
       : store.data.draftQueue
         ? store.data.draftQueue.map((i) => steps[i]).filter(Boolean)
-        : steps,
+        : steps.filter((step) => step.stage <= 11),
   );
   const queue = pending.length ? pending : steps;
   const [index, setIndex] = useState(Math.min(start, queue.length - 1)),
@@ -177,10 +197,16 @@ function InterviewForm({
               : "내 정보 채우기")}
       </h1>
       <div className={s.progress}>
-        <span>{step.stage} / 11</span>
+        <span>
+          {saved ? `${index + 1} / ${queue.length}` : `${step.stage} / 11`}
+        </span>
         <span>프로필 인터뷰</span>
       </div>
-      <progress aria-label="인터뷰 진행" value={step.stage} max={11} />
+      <progress
+        aria-label="인터뷰 진행"
+        value={saved ? index + 1 : step.stage}
+        max={saved ? queue.length : 11}
+      />
       {q.type === "intro" ? (
         <p>
           직장에서 하신 일, 집안일이나 이웃을 도왔던 경험을 들려주세요. 세 가지

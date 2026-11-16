@@ -433,3 +433,21 @@
 .compactOptions input {
   margin-top: 0;
 }
+
+.dateField {
+  position: relative;
+  display: block;
+}
+.datePlaceholder {
+  position: absolute;
+  left: 13px;
+  top: 13px;
+  color: #87948c;
+  pointer-events: none;
+}
+.dateEmpty input:not(:focus) {
+  color: transparent !important;
+}
+.dateEmpty:focus-within .datePlaceholder {
+  display: none;
+}

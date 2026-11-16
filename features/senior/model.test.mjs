@@ -52,3 +52,30 @@ test("인증 만료와 재발송 경계는 실제 경과 시간을 따른다", a
   assert.equal(formatOtpTime(180), "3:00");
   assert.equal(formatOtpTime(9), "0:09");
 });
+
+test("추가 프로필 미응답은 최초 인터뷰 저장 후에도 남은 질문에 포함된다", async () => {
+  const { remainingQuestions, profileQuestions } =
+    await import("./questions.ts");
+  const partial = {
+    name: "가상",
+    phone: "01000001111",
+    story_2: "없음",
+    PREFERRED_TASKS: ["상관없음"],
+  };
+  const remaining = remainingQuestions(partial);
+  assert.ok(remaining.some((q) => q.code === "birth_date"));
+  assert.ok(remaining.some((q) => q.code === "WALK_DURATION"));
+  assert.ok(
+    !remaining.some((q) =>
+      ["name", "story_2", "PREFERRED_TASKS"].includes(q.code),
+    ),
+  );
+  assert.equal(
+    new Set(profileQuestions.map((q) => q.code)).size,
+    profileQuestions.length,
+  );
+  const filled = Object.fromEntries(
+    profileQuestions.map((q) => [q.code, "아니오"]),
+  );
+  assert.deepEqual(remainingQuestions(filled), []);
+});

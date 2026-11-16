@@ -1,6 +1,7 @@
 "use client";
 import type { Answer, Answers, Question } from "./questions";
 import { toggleOption } from "./questions";
+import { AnswerDetail } from "./answer-detail";
 import s from "./senior.module.css";
 export function Field({
   question: q,
@@ -46,6 +47,12 @@ export function Field({
             </label>
           ))}
         </div>
+        {q.code === "PREFERRED_TASKS" && (
+          <AnswerDetail
+            value={String(answers.PREFERRED_TASKS_note ?? "")}
+            onChange={(value) => onChange("PREFERRED_TASKS_note", value)}
+          />
+        )}
         {q.type === "single" && !q.required && (
           <button
             type="button"
@@ -69,7 +76,26 @@ export function Field({
   return (
     <label className={s.field}>
       {label}
-      {q.type === "textarea" ? (
+      {q.code === "available_from" ? (
+        <span className={`${s.dateField} ${!value ? s.dateEmpty : ""}`}>
+          {!value && (
+            <span className={s.datePlaceholder}>
+              {new Intl.DateTimeFormat("ko-KR", {
+                timeZone: "Asia/Seoul",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+              }).format(new Date())}
+            </span>
+          )}
+          <input
+            type="date"
+            aria-label="시작 가능일"
+            value={String(value ?? "")}
+            onChange={(e) => onChange(q.code, e.target.value)}
+          />
+        </span>
+      ) : q.type === "textarea" ? (
         <textarea
           value={String(value ?? "")}
           onChange={(e) => onChange(q.code, e.target.value)}
