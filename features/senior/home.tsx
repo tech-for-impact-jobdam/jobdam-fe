@@ -25,11 +25,12 @@ export function Home() {
       <h1>{name ? `${name}님, 안녕하세요.` : "나의 JOB담"}</h1>
       {state === "incomplete" ? (
         <>
-          <p className={s.warning}>
-            <span aria-hidden="true">⚠</span> 아직 일자리에 지원할 수 없어요
-          </p>
           <section className={`${s.card} ${s.highlight}`}>
             <h2>프로필 작성 중</h2>
+            <p className={s.warning}>
+              <span aria-hidden="true">⚠</span> 아직 일자리에 지원할 수 없어요
+            </p>
+
             <p>
               필수정보를 모두 채우면
               <br />
@@ -53,6 +54,9 @@ export function Home() {
               }
             >
               프로필 완성하러 가기
+            </Link>
+            <Link className={s.secondary} href="/senior/profile?edit=1">
+              작성한 답변 수정하기
             </Link>
           </section>
         </>

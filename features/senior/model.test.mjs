@@ -91,3 +91,49 @@ test("추가 프로필 미응답은 최초 인터뷰 저장 후에도 남은 질
   );
   assert.deepEqual(remainingQuestions(filled), []);
 });
+
+test("완성하기는 저장/초안 응답을 건너뛰고 미응답 필수 질문만 제공한다", async () => {
+  const { resumeAnswers, pendingInterviewSteps } =
+    await import("./interview-queue.ts");
+  const steps = [
+    {
+      question: { code: "name", label: "성명", type: "text", required: true },
+      stage: 1,
+    },
+    {
+      question: {
+        code: "regions",
+        label: "지역",
+        type: "multi",
+        required: true,
+      },
+      stage: 4,
+    },
+    {
+      question: {
+        code: "birth_date",
+        label: "생년월일",
+        type: "date",
+        required: true,
+      },
+      stage: 12,
+    },
+    { question: { code: "optional", label: "선택", type: "text" }, stage: 13 },
+  ];
+  const merged = resumeAnswers(
+    { name: "저장된 성명" },
+    { name: "이전 초안 성명", regions: ["대전 중구"] },
+  );
+  assert.equal(merged.name, "저장된 성명");
+  assert.deepEqual(
+    pendingInterviewSteps(steps, merged, true).map((s) => s.question.code),
+    ["birth_date"],
+  );
+  merged.birth_date = "1950-01-01";
+  assert.deepEqual(
+    pendingInterviewSteps(steps, merged, true).map((s) => s.question.code),
+    ["optional"],
+  );
+  merged.optional = "추가 답변";
+  assert.deepEqual(pendingInterviewSteps(steps, merged, true), []);
+});

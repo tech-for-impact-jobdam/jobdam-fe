@@ -7,6 +7,8 @@ import { ServiceTerms, PrivacyConsent } from "./policies";
 import { Field } from "./field";
 import {
   basicQuestions,
+  initialQuestions,
+  storyQuestions,
   remainingQuestions,
   workQuestions,
   preferenceQuestions,
@@ -14,9 +16,13 @@ import {
   type Answer,
 } from "./questions";
 import s from "./senior.module.css";
-export function Profile() {
+export function Profile({
+  initialEditing = false,
+}: {
+  initialEditing?: boolean;
+}) {
   const store = useSenior();
-  const [editing, setEditing] = useState(false),
+  const [editing, setEditing] = useState(initialEditing),
     [tab, setTab] = useState(0),
     [index, setIndex] = useState(0),
     [values, setValues] = useState<Answers>({}),
@@ -32,7 +38,20 @@ export function Profile() {
     );
   const d = store.data,
     progress = completion(d.answers, d.termsAt, d.homeState !== "incomplete"),
-    groups = [basicQuestions, workQuestions, preferenceQuestions],
+    groups = [
+      basicQuestions,
+      workQuestions,
+      preferenceQuestions,
+      [
+        ...storyQuestions.map((label, i) => ({
+          code: `story_${i}`,
+          label,
+          type: "textarea" as const,
+          required: i === 2,
+        })),
+        initialQuestions[2],
+      ],
+    ],
     questions = groups[tab],
     q = questions[index];
   function recordConsent(
@@ -77,24 +96,30 @@ export function Profile() {
       {editing ? (
         <>
           <div role="tablist" aria-label="정보 종류" className={s.tabs}>
-            {["기본정보", "가능한 작업", "희망조건"].map((name, i) => (
-              <button
-                key={name}
-                role="tab"
-                aria-selected={tab === i}
-                onClick={() => {
-                  setTab(i);
-                  setIndex(0);
-                }}
-              >
-                {name}
-              </button>
-            ))}
+            {["기본정보", "가능한 작업", "희망조건", "경험 이야기"].map(
+              (name, i) => (
+                <button
+                  key={name}
+                  role="tab"
+                  aria-selected={tab === i}
+                  onClick={() => {
+                    setTab(i);
+                    setIndex(0);
+                  }}
+                >
+                  {name}
+                </button>
+              ),
+            )}
           </div>
           <p className={s.muted}>
             {index + 1} / {questions.length}
           </p>
-          <Field question={q} answers={values} onChange={change} />
+          <Field
+            question={q}
+            answers={{ ...d.answers, ...values }}
+            onChange={change}
+          />
           <div className={s.nav}>
             <button
               className={s.secondary}

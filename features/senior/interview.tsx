@@ -2,6 +2,7 @@
 import { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { pendingInterviewSteps, resumeAnswers } from "./interview-queue";
 import { Field } from "./field";
 import { useSenior } from "./store";
 import {
@@ -61,6 +62,7 @@ steps.push(
 );
 export function Interview() {
   const store = useSenior();
+  const [saveError, setSaveError] = useState("");
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
   if (store.error)
     return (
@@ -68,13 +70,46 @@ export function Interview() {
         {store.error}
       </p>
     );
+  const initial = resumeAnswers(store.data.answers, store.data.draft);
+  const started =
+    store.data.interviewSaved ||
+    !!store.data.draft ||
+    Object.entries(initial).some(
+      ([code, value]) => code !== "phone" && answered(value),
+    );
   if (
-    store.data.interviewSaved &&
-    !store.data.draft &&
-    steps
-      .filter((step) => step.question.type !== "intro" && !step.summary)
-      .every((step) => answered(store.data.answers[step.question.code]))
+    !pendingInterviewSteps(steps, initial, started).length &&
+    store.data.draft
   )
+    return (
+      <>
+        <h1>작성한 답변을 저장해 주세요.</h1>
+        <p>미응답 질문은 없어요. 작성한 답변을 저장하면 프로필에 반영돼요.</p>
+        {saveError && (
+          <p className={s.error} role="alert">
+            {saveError}
+          </p>
+        )}
+        <button
+          className={s.button}
+          onClick={() => {
+            if (
+              !store.save({
+                answers: initial,
+                draft: null,
+                draftStep: 0,
+                draftQueue: undefined,
+                interviewSaved: true,
+              })
+            )
+              setSaveError("저장하지 못했어요. 다시 시도해 주세요.");
+          }}
+        >
+          작성한 답변 저장하기
+        </button>
+      </>
+    );
+  if (!pendingInterviewSteps(steps, initial, started).length)
     return (
       <>
         <h1>인터뷰 답변을 모두 저장했어요.</h1>
@@ -84,51 +119,20 @@ export function Interview() {
         </Link>
       </>
     );
-  return (
-    <InterviewForm
-      initial={store.data.draft ?? store.data.answers}
-      start={store.data.draft ? store.data.draftStep : 0}
-      saved={store.data.interviewSaved}
-    />
-  );
+  return <InterviewForm initial={initial} saved={started} />;
 }
 function InterviewForm({
   initial,
-  start,
   saved,
 }: {
   initial: Answers;
-  start: number;
   saved: boolean;
 }) {
   const store = useSenior(),
     router = useRouter();
   const [answers, setAnswers] = useState<Answers>(initial);
-  const [pending] = useState(() => {
-    if (store.data.draftQueue)
-      return store.data.draftQueue.map((i) => steps[i]).filter(Boolean);
-    if (!saved) return steps.filter((step) => step.stage <= 11);
-    const missing = steps.filter(
-      (step) =>
-        step.question.type !== "intro" &&
-        !step.summary &&
-        !answered(initial[step.question.code]),
-    );
-    const required = missing.filter((step) => step.question.required);
-    return (required.length ? required : missing).flatMap((step) =>
-      step.question.type === "story"
-        ? [
-            step,
-            ...steps.filter(
-              (summary) =>
-                summary.summary && summary.question.code === step.question.code,
-            ),
-          ]
-        : [step],
-    );
-  });
-  const queue = pending.length ? pending : steps;
-  const [index, setIndex] = useState(Math.min(start, queue.length - 1)),
+  const [queue] = useState(() => pendingInterviewSteps(steps, initial, saved));
+  const [index, setIndex] = useState(0),
     [error, setError] = useState(""),
     [voice, setVoice] = useState(true),
     [voiceNotice, setVoiceNotice] = useState(false);
