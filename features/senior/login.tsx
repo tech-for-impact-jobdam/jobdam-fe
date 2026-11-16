@@ -11,7 +11,6 @@ export function Login() {
     router = useRouter();
   const [phone, setPhone] = useState(""),
     [consent, setConsent] = useState(false),
-    [privacy, setPrivacy] = useState(false),
     [sent, setSent] = useState(false),
     [code, setCode] = useState(""),
     [error, setError] = useState(""),
@@ -29,7 +28,7 @@ export function Login() {
       setError("휴대전화 번호를 확인해 주세요.");
       return;
     }
-    if (!consent || !privacy) {
+    if (!consent) {
       setError("필수 약관에 동의해 주세요.");
       return;
     }
@@ -55,7 +54,7 @@ export function Login() {
       setError("5회 틀렸어요. 인증번호를 다시 받아주세요.");
       return;
     }
-    if (!consent || !privacy) {
+    if (!consent) {
       setError("필수 약관과 개인정보 수집·이용에 동의해 주세요.");
       return;
     }
@@ -137,20 +136,12 @@ export function Login() {
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          <span>[필수] 이용약관에 동의합니다</span>
+          <span>[필수] 이용약관·개인정보 수집·이용에 동의합니다</span>
         </label>
         <details>
           <summary>어르신 서비스 이용약관 보기</summary>
           <ServiceTerms />
         </details>
-        <label className={s.check}>
-          <input
-            type="checkbox"
-            checked={privacy}
-            onChange={(e) => setPrivacy(e.target.checked)}
-          />
-          <span>[필수] 개인정보 수집·이용에 동의합니다</span>
-        </label>
         <details>
           <summary>개인정보 수집·이용 내용 보기</summary>
           <PrivacyConsent />
