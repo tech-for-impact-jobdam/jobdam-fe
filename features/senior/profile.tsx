@@ -127,7 +127,15 @@ export function Profile() {
           {progress.percent < 100 && (
             <section className={`${s.card} ${s.highlight}`}>
               <h2>프로필 등록을 완료해 주세요</h2>
-              <p>필수정보 완성도 {progress.percent}%</p>
+              <div className={s.progress}>
+                <span>필수정보 완성도</span>
+                <strong>{progress.percent}%</strong>
+              </div>
+              <progress
+                aria-label="필수정보 완성도"
+                value={progress.percent}
+                max={100}
+              />
               <p>
                 {remainingQuestions(d.answers).length
                   ? "아직 작성하지 않은 정보를 이어서 알려주세요."
@@ -191,12 +199,24 @@ export function Profile() {
                   </dl>
                 </section>
               ))}
-              <p className={s.notice}>
-                필수정보 완성도 {progress.percent}% ·{" "}
-                {progress.institutionPending
-                  ? "기관 확인·서류 확인 전"
-                  : "필수정보 확인 완료"}
-              </p>
+              {progress.percent === 100 && (
+                <>
+                  <div className={s.progress}>
+                    <span>필수정보 완성도</span>
+                    <strong>100%</strong>
+                  </div>
+                  <progress
+                    aria-label="필수정보 완성도"
+                    value={100}
+                    max={100}
+                  />
+                </>
+              )}
+              {progress.percent === 100 && (
+                <Link href="/senior/interview" className={s.secondary}>
+                  추가 질문에 답하기
+                </Link>
+              )}
             </>
           )}
           <button

@@ -22,15 +22,7 @@ export function JobList({ items = seniorJobs }: { items?: Job[] }) {
           { label: "전체", value: false },
           { label: "관심 등록한 일자리", value: true },
         ].map((item) => (
-          <label
-            key={item.label}
-            style={{
-              display: "flex",
-              gap: 12,
-              padding: "10px 0",
-              alignItems: "center",
-            }}
-          >
+          <label key={item.label} className={styles.filterChoice}>
             <input
               type="radio"
               name="job-filter"

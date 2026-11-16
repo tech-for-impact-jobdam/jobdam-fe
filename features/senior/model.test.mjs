@@ -15,12 +15,24 @@ test("아니오와 없음은 미응답과 구분한다", () => {
   assert.equal(answered("  "), false);
   assert.equal(answered([]), false);
 });
-test("모든 어르신 응답을 채워도 기관 확인 전에는 완료 판정하지 않는다", () => {
-  const filled = new Proxy({}, { get: () => "예" });
-  const value = completion(filled, "2026-11-16");
-  assert.ok(value.percent < 100);
-  assert.equal(value.institutionPending, true);
-  assert.equal(completion({}, null, true).percent, 100);
+test("필수 질문만 모두 채우면 선택 응답·기관 확인과 별개로 100%다", async () => {
+  const { profileQuestions } = await import("./questions.ts");
+  const required = profileQuestions.filter((q) => q.required);
+  const answers = Object.fromEntries(
+    required.map((q) => [q.code, q.type === "multi" ? ["없음"] : "아니오"]),
+  );
+  const full = completion(answers, null);
+  assert.equal(full.percent, 100);
+  assert.equal(full.total, required.length);
+  assert.equal(full.completed, required.length);
+  assert.equal(full.institutionPending, true);
+  assert.equal(completion({}, "2026-11-16", true).percent, 0);
+  delete answers[required[0].code];
+  assert.ok(completion(answers, null).percent < 100);
+  const before = completion(answers, null).percent;
+  const optional = profileQuestions.find((q) => !q.required);
+  answers[optional.code] = "선택 응답";
+  assert.equal(completion(answers, null).percent, before);
 });
 test("대기 중 제안은 근무조건 확인 후에만 수락할 수 있다", () => {
   assert.equal(canAccept("PENDING", false), false);

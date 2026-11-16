@@ -14,15 +14,20 @@ export function Home() {
       </p>
     );
   const d = store.data,
-    state = d.homeState,
-    progress = completion(d.answers, d.termsAt, state !== "incomplete");
+    progress = completion(d.answers, d.termsAt, d.homeState !== "incomplete"),
+    state =
+      d.homeState === "incomplete" && progress.percent === 100
+        ? "ready"
+        : d.homeState;
   const name = d.answers.name;
   return (
     <>
       <h1>{name ? `${name}님, 안녕하세요.` : "나의 JOB담"}</h1>
       {state === "incomplete" ? (
         <>
-          <p className={s.status}>아직 일자리에 지원할 수 없어요</p>
+          <p className={s.warning}>
+            <span aria-hidden="true">⚠</span> 아직 일자리에 지원할 수 없어요
+          </p>
           <section className={`${s.card} ${s.highlight}`}>
             <h2>프로필 작성 중</h2>
             <p>
@@ -50,12 +55,6 @@ export function Home() {
               프로필 완성하러 가기
             </Link>
           </section>
-          {d.interviewSaved && (
-            <p className={s.notice}>
-              인터뷰를 저장했어요. 내 정보에서 추가 항목을 채워주세요. 기관
-              확인·서류 확인도 필수정보 충족에 포함돼요.
-            </p>
-          )}
         </>
       ) : state === "ready" ? (
         <>
@@ -66,7 +65,10 @@ export function Home() {
               <br />
               알맞은 일자리를 찾는 데 도움이 돼요.
             </p>
-            <Link className={s.button} href="/senior/experience">
+            <Link className={s.button} href="/senior/interview">
+              추가 질문에 답하기
+            </Link>
+            <Link className={s.secondary} href="/senior/experience">
               경력정보 추가하기
             </Link>
           </section>

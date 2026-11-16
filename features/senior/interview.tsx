@@ -104,31 +104,29 @@ function InterviewForm({
   const store = useSenior(),
     router = useRouter();
   const [answers, setAnswers] = useState<Answers>(initial);
-  const [pending] = useState(() =>
-    saved && !store.data.draft
-      ? steps
-          .filter(
-            (step) =>
-              step.question.type !== "intro" &&
-              !step.summary &&
-              !answered(initial[step.question.code]),
-          )
-          .flatMap((step) =>
-            step.question.type === "story"
-              ? [
-                  step,
-                  ...steps.filter(
-                    (summary) =>
-                      summary.summary &&
-                      summary.question.code === step.question.code,
-                  ),
-                ]
-              : [step],
-          )
-      : store.data.draftQueue
-        ? store.data.draftQueue.map((i) => steps[i]).filter(Boolean)
-        : steps.filter((step) => step.stage <= 11),
-  );
+  const [pending] = useState(() => {
+    if (store.data.draftQueue)
+      return store.data.draftQueue.map((i) => steps[i]).filter(Boolean);
+    if (!saved) return steps.filter((step) => step.stage <= 11);
+    const missing = steps.filter(
+      (step) =>
+        step.question.type !== "intro" &&
+        !step.summary &&
+        !answered(initial[step.question.code]),
+    );
+    const required = missing.filter((step) => step.question.required);
+    return (required.length ? required : missing).flatMap((step) =>
+      step.question.type === "story"
+        ? [
+            step,
+            ...steps.filter(
+              (summary) =>
+                summary.summary && summary.question.code === step.question.code,
+            ),
+          ]
+        : [step],
+    );
+  });
   const queue = pending.length ? pending : steps;
   const [index, setIndex] = useState(Math.min(start, queue.length - 1)),
     [error, setError] = useState(""),
@@ -202,6 +200,11 @@ function InterviewForm({
         </span>
         <span>프로필 인터뷰</span>
       </div>
+      {saved && !queue.some((step) => step.question.required) && (
+        <p className={s.muted}>
+          필수정보 등록을 완료했어요. 추가 질문은 원할 때 답할 수 있어요.
+        </p>
+      )}
       <progress
         aria-label="인터뷰 진행"
         value={saved ? index + 1 : step.stage}

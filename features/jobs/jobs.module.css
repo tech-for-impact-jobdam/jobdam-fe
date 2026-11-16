@@ -447,3 +447,30 @@
 .emptyCatalog p {
   color: #536058;
 }
+
+.filterChoice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  border: 2px solid #d5dfd7;
+  border-radius: 10px;
+  background: #fff;
+  margin-top: 12px;
+  cursor: pointer;
+  font-size: 20px;
+}
+.filterChoice:has(input:checked) {
+  border-color: #31594a;
+  background: #eaf2ed;
+  color: #245846;
+  font-weight: 750;
+  box-shadow: inset 4px 0 #31594a;
+}
+.filters {
+  margin-bottom: 24px;
+}
+.filters legend {
+  font-weight: 700;
+  padding: 0 8px;
+}
