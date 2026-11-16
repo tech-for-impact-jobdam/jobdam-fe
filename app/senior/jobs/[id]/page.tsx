@@ -22,25 +22,37 @@ export default async function Page({
       <section className={s.card}>
         <h2>하는 일</h2>
         <p>{job.tasks.join(" · ")}</p>
-        <dl>
-          <dt>근무지역</dt>
-          <dd>{job.region}</dd>
-          <dt>요일·시간</dt>
-          <dd>{job.schedule}</dd>
-          <dt>보수</dt>
-          <dd>{job.compensation} (가상 예시)</dd>
-          <dt>사업 유형</dt>
-          <dd>{job.category}</dd>
-          <dt>남은 인원</dt>
-          <dd>
-            <Vacancy jobId={job.id} base={job.capacity} />
-          </dd>
+      </section>
+      <section className={s.card} aria-label="근무 정보">
+        <dl className={s.jobFacts}>
+          <div>
+            <dt>근무지역</dt>
+            <dd>{job.region}</dd>
+          </div>
+          <div>
+            <dt>요일·시간</dt>
+            <dd>{job.schedule}</dd>
+          </div>
+          <div>
+            <dt>보수</dt>
+            <dd>{job.compensation} (가상 예시)</dd>
+          </div>
+          <div>
+            <dt>사업 유형</dt>
+            <dd>{job.category}</dd>
+          </div>
+          <div>
+            <dt>남은 인원</dt>
+            <dd>
+              <Vacancy jobId={job.id} base={job.capacity} />
+            </dd>
+          </div>
         </dl>
       </section>
       <section className={s.card}>
         <h2>근무조건</h2>
         {job.requirements.length ? (
-          <dl>
+          <dl className={s.jobRequirements}>
             {job.requirements.map((r) => (
               <div key={r.question}>
                 <dt>{r.question}</dt>
@@ -55,8 +67,12 @@ export default async function Page({
             ))}
           </ul>
         )}
-        <p>받을 수 있는 지원</p>
-        <strong>{job.support}</strong>
+        <dl className={`${s.jobFacts} ${s.jobSupport}`}>
+          <div>
+            <dt>받을 수 있는 지원</dt>
+            <dd>{job.support}</dd>
+          </div>
+        </dl>
       </section>
       <InterestButton id={job.id} title={job.title} detail />
       <Link className={s.secondary} href="/senior/jobs">

@@ -37,9 +37,17 @@ export const seniorJobs: SeniorJob[] = [
     title: "시니어금융지원도우미",
     category: "노인공익활동사업",
     summary: "방문객 안내 · 금융기관 업무 보조",
-    schedule: "월·수·금 오전",
+    schedule: "월·수·금 오전 09~12시",
+    compensation: "기관 확인",
+    support: "직무 교육 제공",
+    requirements: [
+      {
+        question: "작은 글씨·물품을 확인할 수 있나요? (안경 사용 가능)",
+        answer: "그렇다",
+      },
+    ],
     tasks: ["방문객 안내", "금융기관 업무 보조"],
-    conditions: ["방문객을 안내하고 응대하는 작업이 있어요."],
+    conditions: [],
   },
   {
     ...common,

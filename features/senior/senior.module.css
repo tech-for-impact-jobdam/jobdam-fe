@@ -482,3 +482,44 @@
   background: #31594a;
   border-radius: 999px;
 }
+
+.main .jobFacts {
+  margin: 0;
+}
+.jobFacts > div {
+  display: grid;
+  grid-template-columns: minmax(95px, 0.8fr) minmax(0, 1.7fr);
+  gap: 16px;
+  align-items: baseline;
+  padding: 16px 0;
+  border-bottom: 1px solid #e0e6e1;
+}
+.jobFacts > div:last-child {
+  border-bottom: 0;
+}
+.main .jobFacts dt,
+.main .jobRequirements dt {
+  font-size: 19px;
+  color: inherit;
+}
+.main .jobFacts dd {
+  text-align: right;
+  margin: 0;
+}
+.main .jobRequirements dd {
+  margin: 10px 0 18px;
+}
+.jobRequirements > div + div {
+  border-top: 1px solid #e0e6e1;
+  padding-top: 16px;
+}
+.main .jobSupport {
+  border-top: 1px solid #e0e6e1;
+  margin-top: 18px;
+}
+.jobSupport > div {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.jobRequirements dt {
+  word-break: keep-all;
+}
