@@ -12,7 +12,12 @@ export function Field({
   onChange: (code: string, value: Answer) => void;
 }) {
   const value = answers[q.code];
-  const label = q.label + (q.required ? " · 필수" : "");
+  const label = (
+    <span className={s.fieldHeading}>
+      <strong>{q.label}</strong>
+      {q.required && <span className={s.requiredMark}> 필수</span>}
+    </span>
+  );
   if (q.type === "single" || q.type === "multi")
     return (
       <fieldset className={s.field}>

@@ -1,35 +1,53 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSenior, emptyData } from "./store";
 import s from "./senior.module.css";
+import { ServiceTerms, PrivacyConsent } from "./policies";
+import { otpRemaining, formatOtpTime } from "./otp";
 export function Login() {
   const store = useSenior(),
     router = useRouter();
   const [phone, setPhone] = useState(""),
     [consent, setConsent] = useState(false),
+    [privacy, setPrivacy] = useState(false),
     [sent, setSent] = useState(false),
     [code, setCode] = useState(""),
     [error, setError] = useState(""),
     [tries, setTries] = useState(0),
-    [expires, setExpires] = useState(0);
+    [issuedAt, setIssuedAt] = useState(0),
+    [now, setNow] = useState(0);
+  const remaining = otpRemaining(issuedAt, now);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [sent]);
   function send() {
     if (!/^01[016789]\d{7,8}$/.test(phone)) {
       setError("휴대전화 번호를 확인해 주세요.");
       return;
     }
-    if (!consent) {
+    if (!consent || !privacy) {
       setError("필수 약관에 동의해 주세요.");
+      return;
+    }
+    const current = Date.now();
+    const cooldown = otpRemaining(issuedAt, current).resend;
+    if (issuedAt && cooldown > 0) {
+      setError("resend");
       return;
     }
     setSent(true);
     setTries(0);
-    setExpires(Date.now() + 180000);
+    setIssuedAt(current);
+    setNow(current);
+    setCode("");
     setError("");
   }
   function verify() {
-    if (Date.now() > expires) {
+    if (otpRemaining(issuedAt, Date.now()).valid <= 0) {
       setError("인증 시간이 지났어요. 인증번호를 다시 받아주세요.");
       return;
     }
@@ -37,9 +55,17 @@ export function Login() {
       setError("5회 틀렸어요. 인증번호를 다시 받아주세요.");
       return;
     }
+    if (!consent || !privacy) {
+      setError("필수 약관과 개인정보 수집·이용에 동의해 주세요.");
+      return;
+    }
     if (code !== "123456") {
       setTries(tries + 1);
-      setError("인증번호가 맞지 않아요.");
+      setError(
+        tries + 1 >= 5
+          ? "5회 틀렸어요. 인증번호를 다시 받아주세요."
+          : "인증번호가 맞지 않아요.",
+      );
       return;
     }
     if (store.error) {
@@ -66,7 +92,9 @@ export function Login() {
       !store.save({
         ...next,
         phone,
-        termsAt: next.termsAt ?? new Date().toISOString(),
+        termsAt: new Date().toISOString(),
+        privacyAt: new Date().toISOString(),
+        consentVersion: "local-draft-2026-11-16",
       })
     ) {
       setError("저장하지 못했어요. 다시 시도해 주세요.");
@@ -109,27 +137,28 @@ export function Login() {
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          <span>[필수] 이용약관·개인정보 이용에 동의합니다</span>
+          <span>[필수] 이용약관에 동의합니다</span>
         </label>
         <details>
           <summary>어르신 서비스 이용약관 보기</summary>
-          <p>
-            시연용 안내입니다. 경험과 희망조건을 등록하고 기관의 일자리 연계를
-            받을 수 있어요. 정식 약관은 서비스 제공 전 확정합니다.
-          </p>
+          <ServiceTerms />
         </details>
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={privacy}
+            onChange={(e) => setPrivacy(e.target.checked)}
+          />
+          <span>[필수] 개인정보 수집·이용에 동의합니다</span>
+        </label>
         <details>
           <summary>개인정보 수집·이용 내용 보기</summary>
-          <p>
-            이 시연은 입력한 정보를 이 브라우저에만 보관해요. 실제 개인정보 대신
-            가상 정보를 입력해 주세요. 정식 서비스의 수집 항목·보유 기간은 추후
-            확정합니다.
-          </p>
+          <PrivacyConsent />
         </details>
         {sent && (
           <>
             <label className={s.field}>
-              인증번호
+              인증번호 6자리
               <input
                 inputMode="numeric"
                 maxLength={6}
@@ -141,16 +170,32 @@ export function Login() {
             <p className={s.notice}>
               시연 인증번호: <strong>123456</strong>
               <br />
-              3분 안에 입력해 주세요.
+              {remaining.valid > 0 ? (
+                <>
+                  남은 시간{" "}
+                  <strong className={s.timer}>
+                    {formatOtpTime(remaining.valid)}
+                  </strong>
+                </>
+              ) : (
+                <strong>인증 시간이 지났어요. 다시 받아주세요.</strong>
+              )}
             </p>
-            <button type="button" className={s.textButton} onClick={send}>
+            <button type="button" className={s.secondary} onClick={send}>
               인증번호 다시 받기
             </button>
+            <p className={s.muted} aria-live="off">
+              {remaining.resend > 0
+                ? `${remaining.resend}초 후 다시 받을 수 있어요.`
+                : "인증번호를 다시 받을 수 있어요."}
+            </p>
           </>
         )}
-        {error && (
+        {error && (error !== "resend" || remaining.resend > 0) && (
           <p role="alert" className={s.error}>
-            {error}
+            {error === "resend"
+              ? `${remaining.resend}초 후 인증번호를 다시 받을 수 있어요.`
+              : error}
           </p>
         )}
         <button className={s.button} disabled={!store.ready}>

@@ -35,7 +35,7 @@ const steps: Step[] = [
       label: [
         "직장에서 하신 일",
         "집이나 동네에서 하신 일",
-        "直接 맡아 하신 일",
+        "직접 맡아 하신 일",
       ][i],
       title: "정리한 내용을 확인해 주세요.",
       type: "textarea" as const,
@@ -107,12 +107,28 @@ function InterviewForm({
   const queue = pending.length ? pending : steps;
   const [index, setIndex] = useState(Math.min(start, queue.length - 1)),
     [error, setError] = useState(""),
-    [voice, setVoice] = useState(false);
+    [voice, setVoice] = useState(true),
+    [voiceNotice, setVoiceNotice] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const step = queue[index],
     q = step.question;
   function change(code: string, value: Answer) {
     setAnswers((prev) => ({ ...prev, [code]: value }));
+  }
+  function move(next: number) {
+    setIndex(next);
+    setError("");
+    setVoice(true);
+    setVoiceNotice(false);
+    document.getElementById("interview-title")?.focus();
+  }
+  function advance(skip = false) {
+    if (!skip && q.required && !answered(answers[q.code])) {
+      setError(`${q.label} 항목을 입력하거나 선택해 주세요.`);
+      return;
+    }
+    if (index === queue.length - 1) finish(false);
+    else move(index + 1);
   }
   function finish(draft: boolean) {
     const update = draft
@@ -137,7 +153,7 @@ function InterviewForm({
   }
   return (
     <>
-      <h1 tabIndex={-1} id="interview-title">
+      <h1 className={s.interviewTitle} tabIndex={-1} id="interview-title">
         {q.title ??
           (q.type === "story"
             ? q.label
@@ -178,19 +194,54 @@ function InterviewForm({
             </button>
           </div>
           {voice ? (
-            <section className={s.card}>
-              <p>음성 입력은 아직 연결되지 않았어요.</p>
-              <button className={s.secondary} onClick={() => setVoice(false)}>
-                직접 쓰기로 답하기
+            <section
+              className={`${s.card} ${s.voicePanel}`}
+              aria-label="음성으로 답하기"
+            >
+              <p>마이크 버튼을 누르고 말씀해 주세요</p>
+              <button
+                className={s.microphone}
+                aria-label="말하기 시작"
+                onClick={() => setVoiceNotice(true)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 32 32" fill="none">
+                  <rect
+                    x="11"
+                    y="3"
+                    width="10"
+                    height="17"
+                    rx="5"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  />
+                  <path
+                    d="M6 15v2a10 10 0 0020 0v-2M16 27v4M10 31h12"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  />
+                </svg>
               </button>
+              <strong>누르면 말하기 시작</strong>
+              {voiceNotice && (
+                <p className={s.muted} role="status">
+                  음성 연결을 준비 중이에요. 지금은 ‘직접 쓰기’로 답할 수
+                  있어요.
+                </p>
+              )}
             </section>
           ) : (
             <Field
-              question={{ ...q, type: "textarea" }}
+              question={{ ...q, label: "경험 이야기 답변", type: "textarea" }}
               answers={answers}
               onChange={change}
             />
           )}
+          <button
+            className={`${s.textButton} ${s.exit}`}
+            onClick={() => advance(true)}
+          >
+            다음에 답하기
+          </button>
           <details>
             <summary>AI 분석 선택 동의</summary>
             <label className={s.check}>
@@ -231,25 +282,21 @@ function InterviewForm({
           className={s.secondary}
           disabled={index === 0}
           onClick={() => {
-            setIndex(index - 1);
-            setError("");
+            move(index - 1);
           }}
         >
           이전
         </button>
-        <button
-          className={s.button}
-          onClick={() => {
-            if (index === queue.length - 1) finish(false);
-            else {
-              setIndex(index + 1);
-              setError("");
-              setVoice(false);
-              document.getElementById("interview-title")?.focus();
-            }
-          }}
-        >
-          {index === queue.length - 1 ? "저장" : "다음"}
+        <button className={s.button} onClick={() => advance()}>
+          {q.type === "intro"
+            ? "이야기 시작하기"
+            : step.summary
+              ? "내용 확인"
+              : index === queue.length - 1
+                ? "저장하기"
+                : q.code === "name"
+                  ? "성명 입력 완료"
+                  : "다음"}
         </button>
       </div>
       <button
@@ -260,7 +307,8 @@ function InterviewForm({
       </button>
       <dialog ref={dialog} className={s.dialog} aria-labelledby="exit-title">
         <h2 id="exit-title">작성한 내용을 저장할까요?</h2>
-        <p>저장하면 지금 작성 중인 단계부터 이어갈 수 있어요.</p>
+        <p>저장하지 않으면 지금까지 작성한 내용은 모두 사라집니다.</p>
+        <p className={s.muted}>이전에 저장한 답변과 초안은 그대로 보관돼요.</p>
         <button className={s.button} onClick={() => finish(true)}>
           저장하고 나가기
         </button>

@@ -21,6 +21,8 @@ export type SeniorData = {
   marketing: boolean;
   aiConsent: boolean;
   termsAt: string | null;
+  privacyAt?: string;
+  consentVersion?: string;
   homeState: HomeState;
   proposal: {
     jobId: string;

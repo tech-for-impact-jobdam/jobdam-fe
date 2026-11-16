@@ -17,7 +17,7 @@ export default function Landing() {
           <br />
           발급받을 수 있어요.
         </p>
-        <p className={s.notice}>
+        <p className={`${s.notice} ${s.whiteNotice}`}>
           <strong>신분증을 챙겨 가세요.</strong>
         </p>
         <details>
@@ -27,20 +27,24 @@ export default function Landing() {
             href="https://m.gov.kr/mw/AA020InfoCappView.do?CappBizCD=13100000015&HighCtgCD=A01010001&Mcode=10200"
             target="_blank"
             rel="noreferrer"
-            className={s.textButton}
+            className={s.secondary}
+            aria-label="정부24 발급 (새 창에서 열기)"
           >
-            정부24 발급 안내 ↗ (새 창)
+            정부24 발급 ↗
           </a>
         </details>
       </section>
       <details>
         <summary>추가로 필요한 서류</summary>
-        <p>
-          참여 사업과 개인 상황에 따라 추가 서류가 필요할 수 있어요. 방문할
-          시니어클럽에 먼저 확인해 주세요.
-        </p>
+        <p>기관에서 요청받은 경우에만 준비하세요.</p>
+        <ul>
+          <li>주민등록초본</li>
+          <li>건강보험자격득실확인서</li>
+          <li>연금·수급·장애·보훈 증빙</li>
+          <li>경력·교육·자격 증빙</li>
+        </ul>
       </details>
-      <p className={s.muted}>
+      <p className={`${s.muted} ${s.separator}`}>
         발급일 기준과 추가 서류는
         <br />
         방문할 시니어클럽에 확인해 주세요.

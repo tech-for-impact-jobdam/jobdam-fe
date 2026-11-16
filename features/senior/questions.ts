@@ -121,7 +121,7 @@ export const initialQuestions: Question[] = [
   },
 ];
 export const storyQuestions = [
-  "예전에 어떤 일을 하셨나요? 맡으셨던 역할도 말씀해 주세요.",
+  "예전에 어떤 일을 하셨나요?\n맡으셨던 역할도 말씀해 주세요.",
   "집이나 동네에서는 어떤 일을 해오셨나요?",
   "직접 맡아 하신 일은 무엇인가요? 생활 속에서 하신 일도 좋아요.",
 ];
