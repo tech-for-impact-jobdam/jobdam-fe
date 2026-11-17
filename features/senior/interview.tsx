@@ -316,12 +316,10 @@ function InterviewForm({
       <div className={s.nav}>
         <button
           className={s.secondary}
-          onClick={() => {
-            if (index === 0) dialog.current?.showModal();
-            else move(index - 1);
-          }}
+          disabled={index === 0}
+          onClick={() => move(index - 1)}
         >
-          {index === 0 ? "나가기" : "이전"}
+          이전
         </button>
         <button className={s.button} onClick={() => advance()}>
           {q.type === "intro"
@@ -335,14 +333,12 @@ function InterviewForm({
                   : "다음"}
         </button>
       </div>
-      {index > 0 && (
-        <button
-          className={`${s.textButton} ${s.exit}`}
-          onClick={() => dialog.current?.showModal()}
-        >
-          나가기
-        </button>
-      )}
+      <button
+        className={`${s.textButton} ${s.exit}`}
+        onClick={() => dialog.current?.showModal()}
+      >
+        나가기
+      </button>
       <dialog ref={dialog} className={s.dialog} aria-labelledby="exit-title">
         <h2 id="exit-title">작성한 내용을 저장할까요?</h2>
         <p>저장하지 않으면 지금까지 작성한 내용은 모두 사라집니다.</p>
