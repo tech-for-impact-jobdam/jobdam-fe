@@ -45,11 +45,11 @@ test("internal BE works without a key and strips a caller-supplied key", async (
   await beFetch("/health", { headers: { "X-Dev-Api-Key": "do-not-forward" } });
 });
 
-test("rejects missing development key and routes escaping the configured BE", async () => {
+test("rejects malformed keys and routes escaping the configured BE", async () => {
   process.env.NODE_ENV = "development";
   globalThis.fetch = async () => assert.fail("must not send a request");
   process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
-  delete process.env.DEV_API_KEY;
+  process.env.DEV_API_KEY = "invalid";
   await assert.rejects(beFetch("/health"), /DEV_API_KEY/);
   process.env.DEV_API_KEY = "a".repeat(64);
   for (const path of ["https://example.com", "//example.com", "/../outside", "/%2e%2e/outside", "/\\example.com", "/health#secret"]) {
@@ -71,20 +71,36 @@ test("environment values select arbitrary BE origins and base paths without code
   await beFetch("/health");
 });
 
-test("production and test omit API keys even for public URLs with a configured key", async () => {
+test("configured keys are sent in development, production and test modes", async () => {
   process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
   process.env.DEV_API_KEY = "a".repeat(64);
   globalThis.fetch = async (_url, options) => {
-    assert.equal(options.headers.has("X-Dev-Api-Key"), false);
+    assert.equal(options.headers.get("X-Dev-Api-Key"), "a".repeat(64));
     return Response.json({ status: "ok" });
   };
-  for (const mode of ["production", "test"]) {
+  for (const mode of ["development", "production", "test"]) {
     process.env.NODE_ENV = mode;
     await beFetch("/health", { headers: { "X-Dev-Api-Key": "caller-key" } });
   }
 });
 
-test("rejects invalid base configuration and plaintext development key transmission", async () => {
+test("missing or empty keys are omitted in every mode", async () => {
+  process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.headers.has("X-Dev-Api-Key"), false);
+    return Response.json({ status: "ok" });
+  };
+  for (const mode of ["development", "production", "test"]) {
+    process.env.NODE_ENV = mode;
+    for (const key of [undefined, ""]) {
+      if (key === undefined) delete process.env.DEV_API_KEY;
+      else process.env.DEV_API_KEY = key;
+      await beFetch("/health", { headers: { "X-Dev-Api-Key": "caller-key" } });
+    }
+  }
+});
+
+test("rejects invalid base configuration and plaintext key transmission in every mode", async () => {
   globalThis.fetch = async () => assert.fail("must not send a request");
   process.env.NODE_ENV = "development";
   process.env.DEV_API_KEY = "a".repeat(64);
@@ -93,12 +109,16 @@ test("rejects invalid base configuration and plaintext development key transmiss
     await assert.rejects(beFetch("/health"), /BE_BASE_URL/);
   }
   process.env.BE_BASE_URL = "http://localhost:4000/api";
-  await assert.rejects(beFetch("/health"), /HTTPS/);
+  for (const mode of ["development", "production", "test"]) {
+    process.env.NODE_ENV = mode;
+    await assert.rejects(beFetch("/health"), /HTTPS/);
+  }
 });
 
 test("HTTP and transport failures do not expose upstream contents", async () => {
   process.env.NODE_ENV = "production";
   process.env.BE_BASE_URL = "http://backend:4000/api";
+  delete process.env.DEV_API_KEY;
   globalThis.fetch = async () => new Response("private upstream details", { status: 403 });
   await assert.rejects(beFetch("/health"), (error) =>
     error instanceof BeHttpError && error.status === 403 && !error.message.includes("private"));
