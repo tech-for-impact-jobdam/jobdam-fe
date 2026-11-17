@@ -44,15 +44,15 @@ export async function beFetch(
   }
 
   const headers = new Headers(options.headers);
-  // The key is only sent by local next dev, regardless of the configured host.
+  // Runtime configuration selects authentication independently of NODE_ENV.
   headers.delete("X-Dev-Api-Key");
-  if (process.env.NODE_ENV === "development") {
+  const key = process.env.DEV_API_KEY;
+  if (key) {
     if (baseUrl.protocol !== "https:") {
       throw new Error("개발용 API 키를 전송할 BE_BASE_URL은 HTTPS여야 합니다.");
     }
-    const key = process.env.DEV_API_KEY;
-    if (!key || !/^[0-9a-f]{64}$/.test(key)) {
-      throw new Error("development 모드에서는 서버 환경변수 DEV_API_KEY가 필요합니다.");
+    if (!/^[0-9a-f]{64}$/.test(key)) {
+      throw new Error("DEV_API_KEY는 64자리 소문자 16진수여야 합니다.");
     }
     headers.set("X-Dev-Api-Key", key);
   }

@@ -7,16 +7,16 @@
 | 환경 | BE_BASE_URL | DEV_API_KEY |
 |---|---|---|
 | 로컬 `pnpm dev` (`NODE_ENV=development`) | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. `X-Dev-Api-Key` 헤더로 전송 |
-| EC2의 Next.js (`NODE_ENV=production`) | GitHub Secret의 `http://backend:4000/api` | 값이 있어도 헤더를 보내지 않음 |
-| 로컬 `pnpm build` / `pnpm start` | 해당 프로세스의 `BE_BASE_URL` | production 모드이므로 헤더를 보내지 않음 |
+| EC2의 Next.js (`NODE_ENV=production`) | GitHub Secret의 `http://backend:4000/api` | 설정하지 않음. 내부 통신에는 키 불필요 |
+| 로컬 `pnpm build` / `pnpm start` | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. production 모드에서도 헤더로 전송 |
 
 Dev 주소는 FE 레포의 Actions Secret `BE_BASE_URL`에 저장한다. FE workflow가 이 값을 EC2의 `deploy-fe.sh`에 전달하면 Compose가 컨테이너 실행 환경변수로 주입한다. 성공한 설정은 EC2의 `/opt/jobdam/.frontend.env`에 보관하므로 BE·infra 재배포와 인증서 갱신에서도 유지된다. 배포 실패 시 FE 이미지와 주소를 함께 복원한다. Secret 변경은 다음 FE 배포 때 반영된다.
 
-함수 안에는 PUBLIC_BE·INTERNAL_BE 주소 상수를 두지 않고 `BE_BASE_URL` 하나를 읽는다. HTTP(S) URL 형식과 기본 경로 범위만 검사하므로 서버 주소나 경로가 바뀌어도 환경변수만 바꾸면 된다. 주소에는 계정·비밀번호·쿼리·fragment를 넣지 않는다. development 모드는 키를 전송하므로 HTTPS 주소를 사용한다.
+함수 안에는 PUBLIC_BE·INTERNAL_BE 주소 상수를 두지 않고 `BE_BASE_URL` 하나를 읽는다. HTTP(S) URL 형식과 기본 경로 범위만 검사하므로 서버 주소나 경로가 바뀌어도 환경변수만 바꾸면 된다. 주소에는 계정·비밀번호·쿼리·fragment를 넣지 않는다. `DEV_API_KEY`에 값이 있으면 실행 모드와 관계없이 키를 전송하며 HTTPS 주소와 64자리 소문자 16진수 키를 요구한다. 키가 없거나 빈 문자열이면 헤더를 보내지 않는다. 공개 API 주소에서 키를 빠뜨리면 Nginx가 401로 거절한다.
 
 두 값은 `NEXT_PUBLIC_` 변수나 `next.config`의 `env` 설정에 넣지 않는다. 이미지 빌드에는 주소와 키가 필요 없고 `.dockerignore`가 `.env*`를 제외한다. 서버에서 요청 시 값을 읽는다.
 
-공용 Dev라는 배포 환경 이름과 Next.js의 development 모드는 다르다. EC2는 production 모드다. 로컬에서 `pnpm start`로 공용 API 주소를 호출하면 키가 빠져 401이 발생하므로 현재 로컬 개발은 `pnpm dev`로 실행한다. `NODE_ENV`를 임의로 `dev`나 `staging`으로 설정하지 않는다.
+공용 Dev라는 배포 환경 이름과 Next.js의 development 모드는 다르다. EC2와 로컬 `pnpm start`는 모두 production 모드지만, API 키 전송은 `NODE_ENV`가 아닌 `DEV_API_KEY` 설정 여부로 결정한다. 로컬 `.env.local`은 `pnpm dev`와 `pnpm build` / `pnpm start` 모두에서 사용된다. `NODE_ENV`를 임의로 `dev`나 `staging`으로 설정하지 않는다.
 
 ## 환경이나 변수가 늘어날 때
 
@@ -71,7 +71,7 @@ const response = await beFetch("/users", {
 
 위 `/users`는 사용법 예시이며 아직 구현된 BE API가 아니다. 인증이 필요한 API는 검증한 사용자 토큰을 명시적으로 `Authorization` 등에 넣는다. 이 함수는 브라우저의 쿠키·헤더를 자동 전달하지 않는다.
 
-호출은 기본 10초 제한, `cache: "no-store"`, `redirect: "error"`를 사용한다. 호출자가 `signal`을 전달하면 취소 신호도 함께 적용한다. 리다이렉트로 키가 다른 서버에 전달되지 않으며 호출자가 준 `X-Dev-Api-Key`는 development에서 서버 설정으로 대체하고 나머지 모드에서는 제거한다. HTTP 오류는 상태 코드가 있는 `BeHttpError`로 전달하고 upstream 응답 본문이나 비밀값은 오류 메시지에 포함하지 않는다. 성공한 응답 내용은 각 기능에서 스키마 검증 후 사용한다.
+호출은 기본 10초 제한, `cache: "no-store"`, `redirect: "error"`를 사용한다. 호출자가 `signal`을 전달하면 취소 신호도 함께 적용한다. 리다이렉트로 키가 다른 서버에 전달되지 않으며 호출자가 준 `X-Dev-Api-Key`는 항상 제거한 뒤 서버의 `DEV_API_KEY`에 값이 있을 때만 그 값으로 설정한다. HTTP 오류는 상태 코드가 있는 `BeHttpError`로 전달하고 upstream 응답 본문이나 비밀값은 오류 메시지에 포함하지 않는다. 성공한 응답 내용은 각 기능에서 스키마 검증 후 사용한다.
 
 ## 연결 확인
 
