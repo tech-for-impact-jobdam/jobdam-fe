@@ -5,15 +5,17 @@ import { beFetch, BeHttpError } from "../lib/server/be-fetch.ts";
 const originalFetch = globalThis.fetch;
 const originalBase = process.env.BE_BASE_URL;
 const originalKey = process.env.DEV_API_KEY;
+const originalMode = process.env.NODE_ENV;
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  for (const [name, value] of [["BE_BASE_URL", originalBase], ["DEV_API_KEY", originalKey]]) {
+  for (const [name, value] of [["BE_BASE_URL", originalBase], ["DEV_API_KEY", originalKey], ["NODE_ENV", originalMode]]) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
 });
 
-test("public BE gets the server key, explicit user auth, no cache or redirects", async () => {
+test("development sends the server key, explicit user auth, no cache or redirects", async () => {
+  process.env.NODE_ENV = "development";
   process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
   process.env.DEV_API_KEY = "a".repeat(64);
   globalThis.fetch = async (url, options) => {
@@ -32,6 +34,7 @@ test("public BE gets the server key, explicit user auth, no cache or redirects",
 });
 
 test("internal BE works without a key and strips a caller-supplied key", async () => {
+  process.env.NODE_ENV = "production";
   process.env.BE_BASE_URL = "http://backend:4000/api";
   delete process.env.DEV_API_KEY;
   globalThis.fetch = async (url, options) => {
@@ -42,7 +45,8 @@ test("internal BE works without a key and strips a caller-supplied key", async (
   await beFetch("/health", { headers: { "X-Dev-Api-Key": "do-not-forward" } });
 });
 
-test("rejects missing external key and routes escaping the configured BE", async () => {
+test("rejects missing development key and routes escaping the configured BE", async () => {
+  process.env.NODE_ENV = "development";
   globalThis.fetch = async () => assert.fail("must not send a request");
   process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
   delete process.env.DEV_API_KEY;
@@ -51,11 +55,49 @@ test("rejects missing external key and routes escaping the configured BE", async
   for (const path of ["https://example.com", "//example.com", "/../outside", "/%2e%2e/outside", "/\\example.com", "/health#secret"]) {
     await assert.rejects(beFetch(path));
   }
-  process.env.BE_BASE_URL = "https://example.com/api";
+  process.env.BE_BASE_URL = "ftp://example.com/api";
   await assert.rejects(beFetch("/health"), /BE_BASE_URL/);
 });
 
+test("environment values select arbitrary BE origins and base paths without code changes", async () => {
+  process.env.NODE_ENV = "development";
+  process.env.BE_BASE_URL = "https://staging.example.com/v2/backend/";
+  process.env.DEV_API_KEY = "b".repeat(64);
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url.href, "https://staging.example.com/v2/backend/health");
+    assert.equal(options.headers.get("X-Dev-Api-Key"), "b".repeat(64));
+    return Response.json({ status: "ok" });
+  };
+  await beFetch("/health");
+});
+
+test("production and test omit API keys even for public URLs with a configured key", async () => {
+  process.env.BE_BASE_URL = "https://jobdam-api-dev.duckdns.org/api";
+  process.env.DEV_API_KEY = "a".repeat(64);
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.headers.has("X-Dev-Api-Key"), false);
+    return Response.json({ status: "ok" });
+  };
+  for (const mode of ["production", "test"]) {
+    process.env.NODE_ENV = mode;
+    await beFetch("/health", { headers: { "X-Dev-Api-Key": "caller-key" } });
+  }
+});
+
+test("rejects invalid base configuration and plaintext development key transmission", async () => {
+  globalThis.fetch = async () => assert.fail("must not send a request");
+  process.env.NODE_ENV = "development";
+  process.env.DEV_API_KEY = "a".repeat(64);
+  for (const base of ["", "https://user:password@example.com/api", "https://example.com/api?q=1", "https://example.com/api#fragment", "https://example.com/ bad"]) {
+    process.env.BE_BASE_URL = base;
+    await assert.rejects(beFetch("/health"), /BE_BASE_URL/);
+  }
+  process.env.BE_BASE_URL = "http://localhost:4000/api";
+  await assert.rejects(beFetch("/health"), /HTTPS/);
+});
+
 test("HTTP and transport failures do not expose upstream contents", async () => {
+  process.env.NODE_ENV = "production";
   process.env.BE_BASE_URL = "http://backend:4000/api";
   globalThis.fetch = async () => new Response("private upstream details", { status: 403 });
   await assert.rejects(beFetch("/health"), (error) =>

@@ -1,8 +1,5 @@
 import "server-only";
 
-const PUBLIC_BE = "https://jobdam-api-dev.duckdns.org/api";
-const INTERNAL_BE = "http://backend:4000/api";
-
 export type BeFetchOptions = Omit<
   RequestInit,
   "cache" | "redirect" | "credentials"
@@ -25,26 +22,37 @@ export async function beFetch(
 ): Promise<Response> {
   // Read at request time, so the same image can use different runtime settings.
   const base = process.env.BE_BASE_URL?.replace(/\/+$/, "");
-  if (base !== PUBLIC_BE && base !== INTERNAL_BE) {
-    throw new Error("BE_BASE_URL에 공용 Dev API 또는 Docker 내부 BE 주소를 설정하세요.");
+  let baseUrl: URL;
+  try {
+    if (!base || /[\\\s]/.test(base)) throw new Error();
+    baseUrl = new URL(base);
+    if (
+      !["http:", "https:"].includes(baseUrl.protocol) ||
+      baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash
+    ) throw new Error();
+  } catch {
+    throw new Error("BE_BASE_URL에 인증정보·쿼리·fragment 없는 HTTP(S) 주소를 설정하세요.");
   }
 
   if (!path.startsWith("/") || path.startsWith("//") || /[\\\s#]/.test(path)) {
     throw new Error("BE 요청은 /health처럼 /로 시작하는 상대 경로를 사용하세요.");
   }
   const url = new URL(path.slice(1), `${base}/`);
-  const baseUrl = new URL(base);
-  if (url.origin !== baseUrl.origin || !url.pathname.startsWith(`${baseUrl.pathname}/`)) {
-    throw new Error("BE 요청 경로가 /api 범위를 벗어났습니다.");
+  const basePath = `${baseUrl.pathname.replace(/\/+$/, "")}/`;
+  if (url.origin !== baseUrl.origin || !url.pathname.startsWith(basePath)) {
+    throw new Error("BE 요청 경로가 설정된 기본 경로를 벗어났습니다.");
   }
 
   const headers = new Headers(options.headers);
-  // Callers cannot override the infrastructure key or forward one internally.
+  // The key is only sent by local next dev, regardless of the configured host.
   headers.delete("X-Dev-Api-Key");
-  if (base === PUBLIC_BE) {
+  if (process.env.NODE_ENV === "development") {
+    if (baseUrl.protocol !== "https:") {
+      throw new Error("개발용 API 키를 전송할 BE_BASE_URL은 HTTPS여야 합니다.");
+    }
     const key = process.env.DEV_API_KEY;
     if (!key || !/^[0-9a-f]{64}$/.test(key)) {
-      throw new Error("공용 Dev BE 호출에는 서버 환경변수 DEV_API_KEY가 필요합니다.");
+      throw new Error("development 모드에서는 서버 환경변수 DEV_API_KEY가 필요합니다.");
     }
     headers.set("X-Dev-Api-Key", key);
   }
