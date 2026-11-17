@@ -69,6 +69,9 @@ jobs:
               case "$STATUS" in
                 Success)
                   echo "$RESULT" | jq -r '.StandardOutputContent'
+                  curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+                    --max-time 15 https://jobdam-dev.duckdns.org/health/backend |
+                    jq -e '.status == "ok" and .service == "jobdam-fe" and .backend == "ok"'
                   exit 0
                   ;;
                 Pending|InProgress|Delayed|Cancelling) ;;
