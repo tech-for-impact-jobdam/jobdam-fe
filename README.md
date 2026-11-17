@@ -3,6 +3,10 @@
 시니어의 경험·역량을 정리하고 중개기관의 일자리 배치 검토를 지원하는 웹 서비스입니다.
 Next.js 기반으로 어르신 일자리 탐색을 가상 데이터로 구현하고 있습니다.
 
+## Jobdam BE 연결
+
+BE 요청은 `lib/server/be-fetch.ts`의 서버 전용 `beFetch`를 사용합니다. 로컬 환경변수 설정, Dev 내부 주소, 호출 예시와 연결 확인은 [BE 요청 안내](docs/backend-requests.md)를 참고하세요. 로컬 비밀값은 `.env.local`에만 저장하며 Git과 Docker 이미지에서 제외됩니다.
+
 ## 개발 환경
 
 - Node.js 22 (기존 Docker 환경과 동일한 주 버전)
@@ -20,13 +24,24 @@ pnpm dev
 
 브라우저에서 <http://localhost:3000>을 엽니다. 현재 기본 화면은 Next.js 예제입니다.
 일자리 탐색은 <http://localhost:3000/senior/jobs>에서 확인합니다. 실제 인증·API는 아직 연결하지 않았습니다.
-현재 초기 화면 실행에는 환경변수가 필요하지 않습니다.
+시연 화면만 확인할 때는 환경변수가 필요하지 않습니다. 실제 BE 연결 확인은 아래 로컬 설정을 먼저 진행합니다.
+
+### Mac 로컬 BE 연결 준비
+
+1. `.env.example`을 복사해 프로젝트 루트에 `.env.local`을 만듭니다. 이미 있다면 덮어쓰지 않습니다.
+2. `BE_BASE_URL`은 예시의 공용 Dev HTTPS 주소를 사용하고, `DEV_API_KEY`에 팀에서 안전하게 전달받은 실제 키를 입력합니다. 실제 키는 Git·채팅·스크린샷에 공유하지 않습니다.
+3. 개발 서버를 다시 켭니다. 현재 검토 서버는 `pnpm dev --port 3001`로 실행합니다.
+4. 브라우저에서 <http://localhost:3001/health/backend>를 확인합니다. `status=ok`, `backend=ok`이면 FE 서버와 BE 연결이 정상입니다.
+
+키가 비어 있는 동안 연결 확인은 실패할 수 있지만 시연 화면은 계속 사용할 수 있습니다. Windows용 `setup-local-env.ps1`은 Mac에서 실행하지 않습니다. BE 연결 확인이 성공해도 시연 로그인·프로필 저장·일자리 데이터가 실제 API로 자동 변경되지는 않습니다.
 
 ## 코드 검사
 
 ```bash
 pnpm format       # 코드 정리
 pnpm check        # 포맷, ESLint, TypeScript 검사
+pnpm test         # BE 요청 단위 테스트
+pnpm test:server-only # 클라이언트에서 BE 요청 함수를 가져오지 못하는지 검사
 pnpm build        # 배포용 빌드
 ```
 

@@ -104,3 +104,9 @@ node --experimental-strip-types --test features/org-jobs/editor-model.test.mjs
 - 기존 문서의 '프로필 미구현' 및 하단 준비 안내 설명은 이 브랜치에서 대체됩니다.
 - 실제 API 연결 전 브라우저 시연 저장만 지원. 상세 제한과 검증은 `docs/worklog/2026-11-16-senior-webapp.md` 참고.
 - 사용자 요청대로 GitHub push/PR/main 반영/배포 없이 로컬에서 검토합니다.
+
+## 로컬 BE 연결 준비
+
+- 브랜치: `chore/local-backend-setup` (기준: `feat/senior-webapp-flow`). 화면 작업 브랜치를 보존하고 최신 `origin/main`의 서버 전용 BE 요청·검사·배포 기반을 반영합니다.
+- Mac에서는 `.env.local`에 공용 Dev BE 주소와 팀에서 전달받은 개발 키를 설정합니다. 키는 Git에서 제외하며 별도로 입력합니다.
+- 화면의 시연 기능은 유지하고, 연결 확인은 `/health/backend`로 구분합니다. GitHub 업로드·PR·배포는 요청 전까지 하지 않습니다.
