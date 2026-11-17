@@ -10,7 +10,8 @@ export function Login() {
   const store = useSenior(),
     router = useRouter();
   const [phone, setPhone] = useState(""),
-    [consent, setConsent] = useState(false),
+    [termsConsent, setTermsConsent] = useState(false),
+    [privacyConsent, setPrivacyConsent] = useState(false),
     [sent, setSent] = useState(false),
     [code, setCode] = useState(""),
     [error, setError] = useState(""),
@@ -28,8 +29,8 @@ export function Login() {
       setError("휴대전화 번호를 확인해 주세요.");
       return;
     }
-    if (!consent) {
-      setError("필수 약관에 동의해 주세요.");
+    if (!termsConsent || !privacyConsent) {
+      setError("이용약관과 개인정보 수집·이용에 모두 동의해 주세요.");
       return;
     }
     const current = Date.now();
@@ -54,8 +55,8 @@ export function Login() {
       setError("5회 틀렸어요. 인증번호를 다시 받아주세요.");
       return;
     }
-    if (!consent) {
-      setError("필수 약관과 개인정보 수집·이용에 동의해 주세요.");
+    if (!termsConsent || !privacyConsent) {
+      setError("이용약관과 개인정보 수집·이용에 모두 동의해 주세요.");
       return;
     }
     if (code !== "123456") {
@@ -97,7 +98,13 @@ export function Login() {
         consentHistory: [
           ...(next.consentHistory ?? []),
           {
-            subject: "필수 이용약관·개인정보 수집·이용",
+            subject: "필수 이용약관",
+            value: "동의",
+            at: new Date().toISOString(),
+            version: "local-draft-2026-11-16",
+          },
+          {
+            subject: "필수 개인정보 수집·이용",
             value: "동의",
             at: new Date().toISOString(),
             version: "local-draft-2026-11-16",
@@ -142,15 +149,23 @@ export function Login() {
         <label className={s.check}>
           <input
             type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
+            checked={termsConsent}
+            onChange={(e) => setTermsConsent(e.target.checked)}
           />
-          <span>[필수] 이용약관·개인정보 수집·이용에 동의합니다</span>
+          <span>[필수] 이용약관에 동의합니다</span>
         </label>
         <details>
           <summary>어르신 서비스 이용약관 보기</summary>
           <ServiceTerms />
         </details>
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={privacyConsent}
+            onChange={(e) => setPrivacyConsent(e.target.checked)}
+          />
+          <span>[필수] 개인정보 수집·이용에 동의합니다</span>
+        </label>
         <details>
           <summary>개인정보 수집·이용 내용 보기</summary>
           <PrivacyConsent />
