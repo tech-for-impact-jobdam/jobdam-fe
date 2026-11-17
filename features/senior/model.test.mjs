@@ -2,6 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { toggleOption, answered } from "./questions.ts";
 import { completion, canAccept } from "./completion.ts";
+import { educationEntries, educationFormValues } from "./education.ts";
+
+test("교육과 자격을 함께 입력하면 각각의 기관과 내용으로 저장한다", () => {
+  const entries = educationEntries({
+    title: "돌봄 교육",
+    period_note: "40시간",
+    organization_name: "교육 기관",
+    license_title: "조리 자격",
+    license_issuer: "자격 기관",
+    acquired_year: "2020",
+  });
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].experience_type, "EDUCATION");
+  assert.equal(entries[0].organization_name, "교육 기관");
+  assert.equal(entries[0].period_note, "40시간");
+  assert.equal(entries[1].experience_type, "LICENSE");
+  assert.equal(entries[1].title, "조리 자격");
+  assert.equal(entries[1].organization_name, "자격 기관");
+  assert.deepEqual(educationEntries({ acquired_year: "2020" }), []);
+});
+
+test("기존 자격·초안은 자격 입력칸에 복원하고 교육으로 중복 저장하지 않는다", () => {
+  for (const metadata of [
+    { experience_type: "LICENSE" },
+    { experience_kind: "자격·면허" },
+  ]) {
+    const restored = educationFormValues({
+      ...metadata,
+      title: "기존 자격",
+      organization_name: "발급 기관",
+      acquired_year: "2015",
+      source: "OCR",
+    });
+    const entries = educationEntries(restored);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].experience_type, "LICENSE");
+    assert.equal(entries[0].title, "기존 자격");
+    assert.equal(entries[0].organization_name, "발급 기관");
+    assert.equal(entries[0].source, "OCR");
+  }
+});
 test("상관없음·없음은 구체 항목과 동시에 선택하지 않는다", () => {
   assert.deepEqual(toggleOption(["월"], "상관없음"), ["상관없음"]);
   assert.deepEqual(toggleOption(["상관없음"], "수"), ["수"]);

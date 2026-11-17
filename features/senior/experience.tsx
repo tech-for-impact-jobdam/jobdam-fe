@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSenior } from "./store";
 import { Field } from "./field";
+import { educationEntries, educationFormValues } from "./education";
 import {
   experienceQuestions,
   type Question,
@@ -13,16 +14,12 @@ import {
 } from "./questions";
 import s from "./senior.module.css";
 const education: Question[] = [
-  {
-    code: "experience_kind",
-    label: "등록할 정보의 종류",
-    type: "single",
-    options: ["교육 이수", "자격·면허"],
-  },
-  { code: "title", label: "교육과정·자격증명", type: "text" },
-  { code: "organization_name", label: "교육·발급기관", type: "text" },
-  { code: "acquired_year", label: "취득·이수 연도", type: "text" },
+  { code: "title", label: "교육과정명", type: "text" },
   { code: "period_note", label: "교육기간·이수시간", type: "text" },
+  { code: "organization_name", label: "교육기관", type: "text" },
+  { code: "license_title", label: "자격증·면허명", type: "text" },
+  { code: "license_issuer", label: "자격 발급기관", type: "text" },
+  { code: "acquired_year", label: "취득연도", type: "text" },
 ];
 const documentTypes = [
   "주민등록 관련 서류",
@@ -52,13 +49,18 @@ function ExperienceForm() {
   const draft = store.data.experienceDraft;
   const [tab, setTab] = useState(draft?.tab ?? 0),
     [step, setStep] = useState(draft?.step ?? 0),
-    [values, setValues] = useState<Answers>(draft?.answers ?? {}),
+    [values, setValues] = useState<Answers>(
+      draft?.tab === 1
+        ? educationFormValues(draft.answers)
+        : (draft?.answers ?? {}),
+    ),
     [message, updateMessage] = useState(""),
     [messageError, setMessageError] = useState(false),
     [documentKind, setDocumentKind] = useState(
       draft?.documentKind ?? documentTypes[0],
     ),
     [file, setFile] = useState(""),
+    [qualificationPhoto, setQualificationPhoto] = useState(false),
     [ocr, setOcr] = useState(false),
     [license, setLicense] = useState("한식조리기능사"),
     [year, setYear] = useState("2015"),
@@ -74,6 +76,7 @@ function ExperienceForm() {
     setMessageError(error);
   }
   function selectTab(next: number) {
+    setQualificationPhoto(false);
     if (next === tab) {
       if (next === 2) {
         setStep(0);
@@ -86,7 +89,11 @@ function ExperienceForm() {
     const nextDraft = tabDrafts.current[next];
     setTab(next);
     setStep(next === 2 ? 0 : (nextDraft?.step ?? 0));
-    setValues(nextDraft?.answers ?? {});
+    setValues(
+      next === 1
+        ? educationFormValues(nextDraft?.answers ?? {})
+        : (nextDraft?.answers ?? {}),
+    );
     setEditId(nextDraft?.editId ?? null);
     setOcr(false);
     setMessage("");
@@ -105,24 +112,29 @@ function ExperienceForm() {
     setValues((prev) => ({ ...prev, [code]: value }));
   }
   function saveExperience(data: Answers = values) {
-    if (!answered(data.title) && !answered(data.description)) {
-      setMessage("경험 내용이나 이름을 하나 이상 적어 주세요.", true);
+    const educationItems = tab === 1 ? educationEntries(data) : [];
+    if (
+      tab === 1
+        ? !educationItems.length
+        : !answered(data.title) && !answered(data.description)
+    ) {
+      setMessage(
+        tab === 1
+          ? "교육과정명이나 자격증·면허명을 하나 이상 적어 주세요."
+          : "경험 내용이나 이름을 하나 이상 적어 주세요.",
+        true,
+      );
       return false;
     }
     const list = store.data.experiences.slice();
     const entry = {
       ...data,
-      experience_type:
-        data.experience_type ||
-        (tab === 1
-          ? data.experience_kind === "교육 이수"
-            ? "EDUCATION"
-            : "LICENSE"
-          : "CAREER"),
+      experience_type: data.experience_type || "CAREER",
       source: data.source || "SELF",
     };
-    if (editId === null) list.push(entry);
-    else list[editId] = entry;
+    const entries = tab === 1 ? educationItems : [entry];
+    if (editId === null) list.push(...entries);
+    else list.splice(editId, 1, ...entries);
     if (!store.save({ experiences: list, experienceDraft: undefined })) {
       setMessage("저장하지 못했어요. 입력 내용은 유지돼요.", true);
       return false;
@@ -130,6 +142,7 @@ function ExperienceForm() {
     setValues({});
     setStep(0);
     setEditId(null);
+    delete tabDrafts.current[tab];
     setOcr(false);
     setMessage("확인한 내용을 프로필에 저장했어요.");
     return true;
@@ -172,8 +185,21 @@ function ExperienceForm() {
             {step + 1} / {questions.length}
           </p>
           <Field question={q} answers={values} onChange={change} />
-          <button className={s.secondary} onClick={() => selectTab(2)}>
-            서류로 등록하기
+          <button
+            className={s.secondary}
+            onClick={() => {
+              const qualification = tab === 1 && q.code === "license_title";
+              selectTab(2);
+              if (qualification) {
+                setDocumentKind("자격증·면허증");
+                setQualificationPhoto(true);
+                setStep(1);
+              }
+            }}
+          >
+            {tab === 1 && q.code === "license_title"
+              ? "사진으로 입력하기"
+              : "서류로 등록하기"}
           </button>
           <div className={s.nav}>
             <button
@@ -217,8 +243,9 @@ function ExperienceForm() {
           ) : (
             <section className={s.upload}>
               <h2>
-                {documentKind}
-                {documentKind.endsWith("증") ? "을" : "를"} 올려주세요.
+                {qualificationPhoto
+                  ? "자격증을 사진으로 올려주세요."
+                  : `${documentKind}${documentKind.endsWith("증") ? "을" : "를"} 올려주세요.`}
               </h2>
               <input
                 ref={cameraInput}
@@ -260,7 +287,13 @@ function ExperienceForm() {
           <div className={s.nav}>
             <button
               className={s.secondary}
-              onClick={() => (step ? setStep(0) : selectTab(0))}
+              onClick={() =>
+                qualificationPhoto
+                  ? selectTab(1)
+                  : step
+                    ? setStep(0)
+                    : selectTab(0)
+              }
             >
               이전
             </button>
@@ -383,13 +416,7 @@ function ExperienceForm() {
               <button
                 className={s.textButton}
                 onClick={() => {
-                  setValues({
-                    ...e,
-                    experience_kind:
-                      e.experience_type === "EDUCATION"
-                        ? "교육 이수"
-                        : "자격·면허",
-                  });
+                  setValues(educationFormValues(e));
                   setEditId(i);
                   setTab(
                     ["LICENSE", "EDUCATION"].includes(String(e.experience_type))
