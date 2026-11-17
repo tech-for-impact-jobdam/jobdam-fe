@@ -110,3 +110,9 @@ node --experimental-strip-types --test features/org-jobs/editor-model.test.mjs
 - 브랜치: `chore/local-backend-setup` (기준: `feat/senior-webapp-flow`). 화면 작업 브랜치를 보존하고 최신 `origin/main`의 서버 전용 BE 요청·검사·배포 기반을 반영합니다.
 - Mac에서는 `.env.local`에 공용 Dev BE 주소와 팀에서 전달받은 개발 키를 설정합니다. 키는 Git에서 제외하며 별도로 입력합니다.
 - 화면의 시연 기능은 유지하고, 연결 확인은 `/health/backend`로 구분합니다. GitHub 업로드·PR·배포는 요청 전까지 하지 않습니다.
+
+## FE Dev 통합 브랜치
+
+- `chore/local-backend-setup`은 전체 화면과 최신 main의 BE 연결 기반을 함께 포함하므로, 업로드할 이름을 `feat/frontend-dev-integration`으로 변경했습니다.
+- 시니어 웹앱·기관 화면·공통 UI와 서버 전용 beFetch, 연결 확인 기능을 모두 포함합니다. 이전 작업별 브랜치와 커밋 이력은 보존합니다.
+- 이 브랜치 업로드만으로 main 병합이나 Dev 배포는 실행되지 않습니다. PR·배포는 별도 요청 시 진행합니다.
