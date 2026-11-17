@@ -1,5 +1,9 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Jobdam BE 연결
+
+BE 요청은 `lib/server/be-fetch.ts`의 서버 전용 `beFetch`를 사용합니다. 로컬 환경변수 설정, Dev 내부 주소, 호출 예시와 연결 확인은 [BE 요청 안내](docs/backend-requests.md)를 참고하세요. 로컬 비밀값은 `.env.local`에만 저장하며 Git과 Docker 이미지에서 제외됩니다.
+
 ## Getting Started
 
 First, run the development server:
