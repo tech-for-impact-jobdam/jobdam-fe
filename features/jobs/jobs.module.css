@@ -352,10 +352,7 @@
   padding: 14px 20px;
 }
 .bottomNav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  position: relative;
   z-index: 20;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
