@@ -26,6 +26,14 @@ pnpm dev
 일자리 탐색은 <http://localhost:3000/senior/jobs>에서 확인합니다. 실제 인증·API는 아직 연결하지 않았습니다.
 시연 화면만 확인할 때는 환경변수가 필요하지 않습니다. 실제 BE 연결 확인은 아래 로컬 설정을 먼저 진행합니다.
 
+### 기관용 데스크톱 시연
+
+- 대시보드: <http://localhost:3001/org>
+- 로그인·가입 흐름: <http://localhost:3001/org/login> (문자 발송 없는 시연 인증번호 `123456`)
+- 최신 [기관용 와이어프레임](https://jobdam-wireframe.vercel.app/#ORG)의 13개 화면을 로컬 데이터로 확인합니다.
+- 인력풀·일자리·가배정·문의는 가상 예시이며, 실제 기관 인증·서버 저장·문자·AI·지도 경로는 아직 연결하지 않았습니다. 어르신 앱과의 배정 데이터도 별도입니다.
+- 저장 위치는 브라우저의 `jobdam:demo:org-workspace:v2`입니다. 이전 기관/어르신 저장소는 유지하며, 이전 기관 기록을 새 스키마로 자동 가져오지는 않습니다.
+
 ### Mac 로컬 BE 연결 준비
 
 1. `.env.example`을 복사해 프로젝트 루트에 `.env.local`을 만듭니다. 이미 있다면 덮어쓰지 않습니다.
@@ -41,6 +49,7 @@ pnpm dev
 pnpm format       # 코드 정리
 pnpm check        # 포맷, ESLint, TypeScript 검사
 pnpm test         # BE 요청 단위 테스트
+pnpm test:org     # 기관용 조건 판정·매칭·승인·저장 검증
 pnpm test:server-only # 클라이언트에서 BE 요청 함수를 가져오지 못하는지 검사
 pnpm build        # 배포용 빌드
 ```

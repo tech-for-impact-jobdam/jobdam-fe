@@ -1,9 +1,5 @@
-import { JobEditor } from "@/features/org-jobs/job-editor";
-export default async function EditJob({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  return <JobEditor id={id} />;
+import { OrgScreen } from "@/features/org-workspace/org-screen";
+
+export default function OrgRoute() {
+  return <OrgScreen />;
 }

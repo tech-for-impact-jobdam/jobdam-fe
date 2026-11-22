@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck",
     "test": "node --experimental-strip-types --conditions=react-server --test tests/be-fetch.test.mjs",
-    "test:server-only": "node scripts/test-server-only.mjs"
+    "test:server-only": "node scripts/test-server-only.mjs",
+    "test:org": "node --test features/org-workspace/workspace-engine.test.mjs"
   },
   "dependencies": {
     "next": "16.4.5",
