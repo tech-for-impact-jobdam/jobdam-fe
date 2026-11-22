@@ -1,3 +1,8 @@
+import {
+  createBusinessScreens,
+  BUSINESS_TITLES,
+} from "../business/screens.mjs";
+
 export const ORG_STORAGE_KEY = "jobdam:demo:org-workspace:v2";
 export const ORG_ROUTES = {
   "ORG-LOGIN": "/org/login",
@@ -13,7 +18,8 @@ export const ORG_ROUTES = {
 };
 // The React host owns routing and lifetime. All queries/listeners stay inside its root.
 export function createAgencyWorkspace(root, options = {}) {
-  const ENTRY = "org";
+  const ENTRY = options.audience === "business" ? "business" : "org";
+  let business;
   let state,
     current = "ORG-01",
     message = "",
@@ -58,7 +64,8 @@ export function createAgencyWorkspace(root, options = {}) {
   const intro = (title, sub = "") =>
     `<h2 tabindex="-1">${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}`;
   const desktopChrome = () => "";
-  const entryAllows = (id) => id.startsWith("ORG-");
+  const entryAllows = (id) =>
+    id.startsWith(ENTRY === "business" ? "BUS-" : "ORG-");
   const newConversation = () => ({ question: 0, phase: "chat", voice: null });
   const authSession = (role) =>
     (state.authSessions[role] ||= {
@@ -76,6 +83,7 @@ export function createAgencyWorkspace(root, options = {}) {
     ["ORG-09", "민간 수요처 문의"],
   ];
   const titles = {
+    ...BUSINESS_TITLES,
     "ORG-01": "대시보드",
     "ORG-02": "시니어 목록",
     "ORG-03": "시니어 상세",
@@ -125,6 +133,7 @@ export function createAgencyWorkspace(root, options = {}) {
     else toast(text);
   };
   function resolvePath(path) {
+    if (business) return business.resolvePath(path);
     const clean = path.split("?")[0].replace(/\/$/, "") || "/org";
     if (clean === "/org/dashboard") return "ORG-01";
     for (const [id, url] of Object.entries(ORG_ROUTES))
@@ -163,6 +172,7 @@ export function createAgencyWorkspace(root, options = {}) {
     return null;
   }
   function targetPath(id) {
+    if (business) return business.targetPath(id);
     if (id === "ORG-03")
       return "/org/talents/" + encodeURIComponent(state.selectedSenior);
     if (id === "ORG-06")
@@ -4708,6 +4718,7 @@ export function createAgencyWorkspace(root, options = {}) {
     return true;
   }
   function screenContent() {
+    if (business) return business.content(current);
     if (current === "ORG-03" && !state.profiles[state.selectedSenior])
       return missing("시니어 정보를 찾을 수 없습니다.", "ORG-02");
     if (
@@ -4731,7 +4742,8 @@ export function createAgencyWorkspace(root, options = {}) {
   function render() {
     if (!root) return;
     const html = screenContent();
-    if (["ORG-LOGIN", "ORG-JOIN", "ORG-TERMS"].includes(current))
+    if (business) root.innerHTML = business.shell(current, html);
+    else if (["ORG-LOGIN", "ORG-JOIN", "ORG-TERMS"].includes(current))
       root.innerHTML = authFrame(current, html);
     else {
       const active =
@@ -4754,13 +4766,15 @@ export function createAgencyWorkspace(root, options = {}) {
       body.tabIndex = -1;
     }
     restoreDrafts();
-    root.ownerDocument.title = `${titles[current]} · JOB담 기관`;
+    root.ownerDocument.title = `${titles[current]} · JOB담 ${ENTRY === "business" ? "민간 수요처" : "기관"}`;
     if (storageFailed)
       toast(
         "저장 공간을 사용할 수 없습니다. 현재 변경은 새로고침하면 사라질 수 있습니다.",
       );
   }
   function dispatch(name, data) {
+    data = data || collect();
+    refreshState();
     if (data) state.drafts[current] = { ...state.drafts[current], ...data };
     if (current === "ORG-05") {
       state.jobDrafts ||= {};
@@ -4771,7 +4785,8 @@ export function createAgencyWorkspace(root, options = {}) {
     const d = data || collect();
     const before = clone(state);
     message = "";
-    if (!handleAuth(name, d) && !handleAgency(name, d))
+    if (business) business.handle(name, d);
+    else if (!handleAuth(name, d) && !handleAgency(name, d))
       handleInquiryManagement(name, d);
     if (!save()) {
       state = before;
@@ -4786,8 +4801,10 @@ export function createAgencyWorkspace(root, options = {}) {
     const target = event.target.closest("[data-go], [data-action], [data-tab]");
     if (!target || !root.contains(target)) return;
     event.preventDefault();
-    if (target.dataset.go) navigate(target.dataset.go);
-    else if (target.dataset.action) dispatch(target.dataset.action);
+    if (target.dataset.go) {
+      refreshState();
+      navigate(target.dataset.go);
+    } else if (target.dataset.action) dispatch(target.dataset.action);
     else {
       collect();
       state[target.dataset.tab] = target.dataset.value;
@@ -4801,22 +4818,72 @@ export function createAgencyWorkspace(root, options = {}) {
     }
   }
   function onChange() {
+    refreshState();
     collect();
     save();
   }
   function onInput() {
+    refreshState();
     collect();
     save();
   }
   const timer = () => {
     const el = root?.querySelector("[data-auth-timer]");
     if (!el) return;
-    const elapsed = Math.floor((Date.now() - authSession("org").sentAt) / 1000),
+    const elapsed = Math.floor(
+        (Date.now() - authSession(el.dataset.authTimer || "org").sentAt) / 1000,
+      ),
       remaining = Math.max(0, 180 - elapsed);
     el.textContent = remaining
       ? `유효시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")} · ${elapsed < 60 ? `${60 - elapsed}초 후 재발송 가능` : "재발송 가능"}`
       : "인증번호가 만료되었습니다. 다시 받아주세요.";
   };
+  function refreshState() {
+    if (!options.storage) return;
+    try {
+      const latest = JSON.parse(
+        options.storage.getItem(ORG_STORAGE_KEY) || "null",
+      );
+      if (
+        latest?.version !== 4 ||
+        !latest.profiles ||
+        !latest.drafts ||
+        !Array.isArray(latest.jobs) ||
+        !Array.isArray(latest.inquiries) ||
+        !Array.isArray(latest.proposals)
+      )
+        return;
+      const keys =
+        ENTRY === "business"
+          ? ["talent", "inquiryTalent", "inquiryOwner", "inquirySent"]
+          : [
+              "selectedSenior",
+              "selectedJob",
+              "selectedMatchJob",
+              "editJob",
+              "orgTab",
+            ];
+      const view = Object.fromEntries(keys.map((key) => [key, state[key]]));
+      state = { ...state, ...latest, ...view };
+    } catch {
+      storageFailed = true;
+    }
+  }
+  function onStorage(event) {
+    if (event.key !== ORG_STORAGE_KEY) return;
+    const identity = JSON.stringify(state.authSessions[ENTRY]);
+    refreshState();
+    if (
+      identity === JSON.stringify(state.authSessions[ENTRY]) &&
+      root?.contains(root.ownerDocument.activeElement) &&
+      root.ownerDocument.activeElement.matches("input,select,textarea")
+    )
+      return;
+    const scroll = root?.querySelector(".screen-body")?.scrollTop || 0;
+    render();
+    const body = root?.querySelector(".screen-body");
+    if (body) body.scrollTop = scroll;
+  }
   state = initialState();
   try {
     const stored =
@@ -4838,7 +4905,35 @@ export function createAgencyWorkspace(root, options = {}) {
   state.jobDrafts ||= state.drafts["ORG-05"]
     ? { [state.editJob || "new"]: clone(state.drafts["ORG-05"]) }
     : {};
-  current = resolvePath(options.path || "/org") || "ORG-01";
+  if (ENTRY === "business")
+    business = createBusinessScreens({
+      getState: () => state,
+      current: () => current,
+      esc,
+      go,
+      action,
+      box,
+      badge,
+      notice,
+      actions,
+      field,
+      area,
+      check,
+      row,
+      intro,
+      termsText,
+      authStep,
+      authFrame,
+      toast,
+      navigate,
+      authError,
+      render,
+    });
+  current =
+    resolvePath(
+      options.path || (ENTRY === "business" ? "/business" : "/org"),
+    ) || "ORG-01";
+  root?.ownerDocument.defaultView?.addEventListener("storage", onStorage);
   root?.addEventListener("click", onClick);
   root?.addEventListener("change", onChange);
   root?.addEventListener("input", onInput);
@@ -4865,6 +4960,10 @@ export function createAgencyWorkspace(root, options = {}) {
       render();
     },
     dispose() {
+      root?.ownerDocument.defaultView?.removeEventListener(
+        "storage",
+        onStorage,
+      );
       if (interval) clearInterval(interval);
       clearTimeout(toastTimeout);
       root?.removeEventListener("click", onClick);

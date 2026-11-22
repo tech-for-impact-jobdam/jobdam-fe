@@ -6,7 +6,11 @@ import { createAgencyWorkspace } from "./workspace-engine.mjs";
 
 type Workspace = ReturnType<typeof createAgencyWorkspace>;
 
-function OrgScreenContent() {
+function OrgScreenContent({
+  audience = "org",
+}: {
+  audience?: "org" | "business";
+}) {
   const root = useRef<HTMLDivElement>(null);
   const workspace = useRef<Workspace | null>(null);
   const pathname = usePathname();
@@ -21,6 +25,7 @@ function OrgScreenContent() {
       /* The workspace reports unavailable storage. */
     }
     const app = createAgencyWorkspace(root.current, {
+      audience,
       path: initialPath.current,
       storage,
       storageUnavailable: !storage,
@@ -31,27 +36,42 @@ function OrgScreenContent() {
       app.dispose();
       workspace.current = null;
     };
-  }, [router]);
+  }, [router, audience]);
   useEffect(() => {
     workspace.current?.updatePath(pathname);
   }, [pathname]);
   return (
-    <div className="org-workspace" ref={root}>
-      <p role="status">기관 업무 공간을 불러오는 중입니다.</p>
+    <div
+      className={`org-workspace${audience === "business" ? " business-workspace" : ""}`}
+      ref={root}
+    >
+      <p role="status">
+        {audience === "business"
+          ? "민간 수요처 화면을 불러오는 중입니다."
+          : "기관 업무 공간을 불러오는 중입니다."}
+      </p>
     </div>
   );
 }
 
-export function OrgScreen() {
+export function OrgScreen({
+  audience = "org",
+}: {
+  audience?: "org" | "business";
+}) {
   return (
     <Suspense
       fallback={
         <div className="org-workspace">
-          <p role="status">기관 업무 공간을 불러오는 중입니다.</p>
+          <p role="status">
+            {audience === "business"
+              ? "민간 수요처 화면을 불러오는 중입니다."
+              : "기관 업무 공간을 불러오는 중입니다."}
+          </p>
         </div>
       }
     >
-      <OrgScreenContent />
+      <OrgScreenContent audience={audience} />
     </Suspense>
   );
 }
