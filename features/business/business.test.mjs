@@ -302,12 +302,9 @@ test("switching phone clears the previous account’s optional consent draft", (
 
 test("isolated signup model requires both consents and persists only the business account", () => {
   const app = business({ storage: memory() });
-  app.getState().authSessions.business = {
-    phone: "01000000000",
-    verified: true,
-    signedIn: false,
-  };
   app.show("BUS-JOIN");
+  app.dispatch("auth-send-code", { phone: "01000000000" });
+  app.dispatch("auth-verify-code", { phone: "01000000000", otp: "123456" });
   app.dispatch("auth-join-next", {
     company: "가상 기업",
     name: "가상 담당",
@@ -329,4 +326,54 @@ test("isolated signup model requires both consents and persists only the busines
   assert.equal(s.authSessions.business.signedIn, true);
   assert.equal(s.authSessions.org, undefined);
   assert.match(app.renderToString(), /경험 있는 인재를 만나보세요/);
+});
+
+test("fresh business login clears stale challenges and five failures reset the form", () => {
+  const saved = business().getState();
+  saved.authSessions.business = {
+    phone: "01000000000",
+    sentAt: Date.now(),
+    verified: false,
+    failures: 3,
+  };
+  saved.drafts["BUS-LOGIN"] = { phone: "01000000000", otp: "000000" };
+  const app = business({ savedState: saved, path: "/business/login" });
+  assert.doesNotMatch(
+    app.renderToString(),
+    /인증번호 다시 받기|인증번호 6자리/,
+  );
+  assert.match(
+    app.renderToString(),
+    /button primary[^>]*data-action="auth-send-code"|data-action="auth-send-code"[^>]*primary/,
+  );
+  app.dispatch("auth-send-code", { phone: "01000000000" });
+  for (let n = 1; n < 5; n++) {
+    // Error messages are rendered separately from toast return values.
+    app.dispatch("auth-verify-code", { phone: "01000000000", otp: "000000" });
+    assert.equal(app.getState().authSessions.business.failures, n);
+  }
+  app.dispatch("auth-verify-code", { phone: "01000000000", otp: "000000" });
+  assert.equal(app.getState().authSessions.business.sentAt, 0);
+  assert.doesNotMatch(app.renderToString(), /인증번호 6자리/);
+  app.dispatch("auth-verify-code", { phone: "01000000000", otp: "123456" });
+  assert.equal(app.getState().authSessions.business.verified, false);
+  app.dispatch("auth-send-code", { phone: "01000000000" });
+  assert.equal(app.getState().authSessions.business.failures, 0);
+});
+
+test("inquiry navigation preserves receipt; only new inquiry starts a new form", () => {
+  const app = business();
+  app.dispatch("generalInquiry");
+  app.dispatch("submitInquiry", form);
+  const receipt = app.getState().inquirySent;
+  assert.match(app.renderToString(), /고용 문의가 접수되었습니다/);
+  assert.match(app.renderToString(), /가상 나눔식당/);
+  assert.match(app.renderToString(), /오전 방문객 안내 업무/);
+  app.updatePath("/business");
+  app.updatePath("/business/inquiry");
+  assert.equal(app.getState().inquirySent, receipt);
+  assert.match(app.renderToString(), /새 문의 작성/);
+  app.dispatch("newInquiry");
+  assert.doesNotMatch(app.renderToString(), /고용 문의가 접수되었습니다/);
+  assert.equal(app.getState().inquiries.length, 1);
 });

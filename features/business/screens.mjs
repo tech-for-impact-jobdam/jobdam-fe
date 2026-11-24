@@ -57,6 +57,32 @@ export function createBusinessScreens(ctx) {
     session().signedIn && session().verified
       ? state().businessAccounts[phone(session().phone)] || null
       : null;
+  function enterScreen(id, from, initial = false) {
+    if (!["BUS-LOGIN", "BUS-JOIN"].includes(id) || (!initial && id === from))
+      return;
+    const resume =
+      id === "BUS-JOIN" &&
+      (initial
+        ? state().businessJoinResume
+        : from === "BUS-TERMS" || (from === "BUS-LOGIN" && session().verified));
+    if (!resume) {
+      Object.assign(session(), {
+        sentAt: 0,
+        failures: 0,
+        verified: false,
+        signedIn: false,
+      });
+      delete state().drafts[id]?.otp;
+    }
+    if (initial) delete state().businessJoinResume;
+    else state().businessJoinResume = !!resume;
+  }
+  function invalidateCode(text) {
+    Object.assign(session(), { sentAt: 0, verified: false });
+    delete state().drafts[ctx.current()]?.otp;
+    render();
+    authError(text);
+  }
   function publicProfiles() {
     const s = state();
     return Object.values(s.profiles).flatMap((p) => {
@@ -218,7 +244,13 @@ export function createBusinessScreens(ctx) {
           box(
             row("문의번호", esc(sent.id)) +
               row("관심 인재", esc(sent.talentId || "일반 문의")) +
-              row("진행 상태", badge(sent.status)),
+              row("진행 상태", badge(sent.status)) +
+              row("기업·기관명", esc(sent.company)) +
+              row("담당자명", esc(sent.contactName)) +
+              row("전화번호", esc(sent.phone)) +
+              row("이메일", esc(sent.email || "미입력")) +
+              row("필요한 업무·근무조건", esc(sent.body)) +
+              row("고용지원사업 상담", sent.support ? "희망" : "희망하지 않음"),
           ) +
           actions(
             go("인재풀로", "BUS-01", "primary"),
@@ -389,18 +421,20 @@ export function createBusinessScreens(ctx) {
       toast("화면 확인용 인증번호는 123456입니다.");
     } else if (name === "auth-verify-code") {
       if (!a.sentAt || Date.now() - a.sentAt > 180000)
-        authError("인증번호가 만료되었습니다. 다시 받아주세요.");
+        invalidateCode("인증번호가 만료되었습니다. 다시 받아주세요.");
       else if (a.failures >= 5)
-        authError("5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.");
+        invalidateCode(
+          "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.",
+        );
       else if (phone(d.phone) !== a.phone)
         authError("번호가 변경되었습니다. 인증번호를 다시 받아주세요.");
       else if (d.otp !== "123456") {
         a.failures++;
         if (a.failures >= 5) {
-          a.sentAt = 0;
-          a.verified = false;
-        }
-        authError("인증번호가 맞지 않아요.");
+          invalidateCode(
+            "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.",
+          );
+        } else authError(`인증번호가 맞지 않아요. (${a.failures}/5회)`);
       } else {
         a.verified = true;
         delete s.drafts[ctx.current()]?.otp;
@@ -588,7 +622,16 @@ export function createBusinessScreens(ctx) {
       (id === "BUS-SETTINGS" && !member())
     )
       return authFrame(id === "BUS-SETTINGS" ? "BUS-LOGIN" : id, html);
-    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인재풀", "BUS-01", "quiet")} ${action("고용 문의", "generalInquiry", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
+    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인재풀", "BUS-01", "quiet")} ${go("고용 문의", "BUS-03", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
   }
-  return { content, handle, resolvePath, targetPath, shell, publicProfiles };
+  return {
+    content,
+    handle,
+    resolvePath,
+    targetPath,
+    shell,
+    publicProfiles,
+    enterScreen,
+    invalidateCode,
+  };
 }

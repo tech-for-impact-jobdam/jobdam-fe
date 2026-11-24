@@ -4624,7 +4624,7 @@ export function createAgencyWorkspace(root, options = {}) {
     }
   }
   function enterOrgScreen(id, from, initial = false) {
-    if (ENTRY !== "org") return;
+    if (ENTRY !== "org") return business?.enterScreen(id, from, initial);
     if (id === "ORG-LOGIN" && (initial || from !== id)) resetOrgChallenge(id);
     if (id === "ORG-JOIN" && (initial || from !== id)) {
       const resume = initial ? state.orgJoinResume : from === "ORG-TERMS";
@@ -5026,8 +5026,11 @@ export function createAgencyWorkspace(root, options = {}) {
           1000,
       ),
       remaining = Math.max(0, 180 - elapsed);
-    if (!remaining && el.dataset.authTimer !== "business") {
-      invalidateOrgCode("인증번호가 만료되었습니다. 다시 받아주세요.");
+    if (!remaining) {
+      if (el.dataset.authTimer === "business") {
+        business.invalidateCode("인증번호가 만료되었습니다. 다시 받아주세요.");
+        save();
+      } else invalidateOrgCode("인증번호가 만료되었습니다. 다시 받아주세요.");
       return;
     }
     el.textContent = remaining
@@ -5138,7 +5141,7 @@ export function createAgencyWorkspace(root, options = {}) {
       options.path || (ENTRY === "business" ? "/business" : "/org"),
     ) || "ORG-01";
   enterOrgScreen(current, null, true);
-  if (syncLocalSenior() || ENTRY === "org") save();
+  if (syncLocalSenior() || ENTRY === "org" || ENTRY === "business") save();
   root?.ownerDocument.defaultView?.addEventListener("storage", onStorage);
   root?.addEventListener("click", onClick);
   root?.addEventListener("change", onChange);
