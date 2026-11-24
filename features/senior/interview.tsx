@@ -61,6 +61,7 @@ steps.push(
     .map((question, i) => ({ question, stage: 12 + i })),
 );
 export function Interview() {
+  const { bfcacheId } = useRouter();
   const store = useSenior();
   const [saveError, setSaveError] = useState("");
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
@@ -119,7 +120,9 @@ export function Interview() {
         </Link>
       </>
     );
-  return <InterviewForm initial={initial} saved={started} />;
+  // A new entry must rebuild the pending queue from storage. Next.js preserves
+  // this route's local state between navigations unless its form key changes.
+  return <InterviewForm key={bfcacheId} initial={initial} saved={started} />;
 }
 function InterviewForm({
   initial,
