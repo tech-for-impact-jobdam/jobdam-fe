@@ -1,4 +1,10 @@
 import {
+  auditProfiles,
+  profileSnapshot,
+  SENIOR_STORAGE_KEY,
+  syncCommittedSenior,
+} from "./profile-history.mjs";
+import {
   createBusinessScreens,
   BUSINESS_TITLES,
 } from "../business/screens.mjs";
@@ -20,6 +26,8 @@ export const ORG_ROUTES = {
 export function createAgencyWorkspace(root, options = {}) {
   const ENTRY = options.audience === "business" ? "business" : "org";
   let business;
+  let auditBaseline;
+  let profilePreview = false;
   let state,
     current = "ORG-01",
     message = "",
@@ -101,7 +109,13 @@ export function createAgencyWorkspace(root, options = {}) {
   function save() {
     try {
       if (options.storageUnavailable) throw new Error("Storage unavailable");
+      auditProfiles(
+        auditBaseline || profileSnapshot(state.profiles),
+        state.profiles,
+        historyLabel,
+      );
       options.storage?.setItem(ORG_STORAGE_KEY, JSON.stringify(state));
+      auditBaseline = profileSnapshot(state.profiles);
       storageFailed = false;
       return true;
     } catch {
@@ -147,6 +161,13 @@ export function createAgencyWorkspace(root, options = {}) {
     const person = clean.match(/^\/org\/talents\/([^/]+)$/);
     if (person) {
       const id = decodeURIComponent(person[1]);
+      profilePreview = id === "demo-incomplete";
+      state.orgTab = "업무 프로필";
+      if (profilePreview) {
+        state.selectedSenior = "S-101";
+        state.drafts["ORG-03"] = {};
+        return "ORG-03";
+      }
       if (state.selectedSenior !== id) state.drafts["ORG-03"] = {};
       state.selectedSenior = id;
       return "ORG-03";
@@ -173,6 +194,8 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function targetPath(id) {
     if (business) return business.targetPath(id);
+    if (id === "ORG-03" && profilePreview)
+      return "/org/talents/demo-incomplete";
     if (id === "ORG-03")
       return "/org/talents/" + encodeURIComponent(state.selectedSenior);
     if (id === "ORG-06")
@@ -192,6 +215,7 @@ export function createAgencyWorkspace(root, options = {}) {
   function navigate(id, skipCollect = false) {
     if (!entryAllows(id)) return;
     if (!skipCollect) collect();
+    enterOrgScreen(id, current);
     current = id;
     state.scenario = "normal";
     save();
@@ -1832,7 +1856,14 @@ export function createAgencyWorkspace(root, options = {}) {
     return state.profiles[SELF_ID];
   }
   function currentProfile() {
-    return state.profiles[state.selectedSenior] || selfProfile();
+    const p = state.profiles[state.selectedSenior] || selfProfile();
+    if (!profilePreview || current !== "ORG-03") return p;
+    const preview = clone(p);
+    for (const key of ["birthday", "address", "walking", "days"]) {
+      delete preview.values[key];
+      delete preview.meta[key];
+    }
+    return preview;
   }
   function fieldByKey(key) {
     return PROFILE_FIELDS.find((f) => f.key === key);
@@ -2087,7 +2118,19 @@ export function createAgencyWorkspace(root, options = {}) {
     const f = matchingFlow();
 
     return JSON.stringify({
-      profiles: f.ids.map((id) => state.profiles[id]),
+      profiles: f.ids.map((id) => {
+        const p = state.profiles[id];
+        return p
+          ? {
+              ...p,
+              history: undefined,
+              hasHistory: !!p.history?.length,
+              hasConsentHistory: p.history?.some(
+                (h) => fieldByKey(h.key)?.type === "consent",
+              ),
+            }
+          : p;
+      }),
       jobs: f.jobIds.map((id) => state.jobs.find((j) => j.id === id)),
       proposals: state.proposals.map((p) => [
         p.id,
@@ -2761,12 +2804,16 @@ export function createAgencyWorkspace(root, options = {}) {
       )
     );
   }
+  function historyValue(value) {
+    return value && typeof value === "object"
+      ? JSON.stringify(value)
+      : displayValue(value);
+  }
   function historyView(p, consentsOnly = false) {
     const rows = p.history
       .filter((h) => !consentsOnly || fieldByKey(h.key)?.type === "consent")
-      .slice(-8)
       .reverse();
-    return `<details class="history"><summary>${consentsOnly ? "동의 변경 이력" : "변경·확인 이력"} (${rows.length})</summary>${rows.length ? rows.map((h) => `<p><small>${new Date(h.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</small><br>${esc(h.status || fieldByKey(h.key)?.label || h.key || "상태 변경")} · ${esc(h.note || (h.before !== undefined ? displayValue(h.before) + " → " : "") + displayValue(h.after))}${h.source ? "<br><small>" + esc(h.source) + "</small>" : ""}</p>`).join("") : "<p>기록이 없습니다.</p>"}</details>`;
+    return `<details class="history"><summary>${consentsOnly ? "동의 변경 이력" : "변경·확인 이력"} (${rows.length})</summary>${rows.length ? rows.map((h) => `<p><small>${new Date(h.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</small><br>${esc(h.status || h.label || fieldByKey(h.key)?.label || h.key || "상태 변경")} · ${esc(h.note || (h.before !== undefined ? historyValue(h.before) + " → " : "") + historyValue(h.after))}${h.source ? "<br><small>" + esc(h.source) + "</small>" : ""}</p>`).join("") : "<p>기록이 없습니다.</p>"}</details>`;
   }
 
   // matching-ui
@@ -3759,11 +3806,15 @@ export function createAgencyWorkspace(root, options = {}) {
       body =
         table(
           ["정보", "출처", "본인 확인"],
-          Object.entries(p.meta).map(([k, m]) => [
-            esc(fieldByKey(k)?.label || k),
-            esc(m.source),
-            esc(m.selfStatus),
-          ]),
+          Object.entries(p.meta)
+            .sort(([a], [b]) =>
+              a === "privacy" ? 1 : b === "privacy" ? -1 : 0,
+            )
+            .map(([k, m]) => [
+              esc(fieldByKey(k)?.label || k),
+              esc(m.source),
+              esc(m.selfStatus),
+            ]),
         ) +
         box(
           "<h3>제출서류</h3>" +
@@ -3786,9 +3837,23 @@ export function createAgencyWorkspace(root, options = {}) {
         ["업무 프로필", "수행조건", "행정·선발", "제출서류·출처", "배정 이력"],
         state.orgTab,
       ) +
+      (profilePreview
+        ? notice("미완료 화면 예시입니다. 실제 프로필은 변경되지 않습니다.")
+        : "") +
       body +
+      (state.orgTab === "업무 프로필"
+        ? actions(
+            action(
+              profilePreview
+                ? "실제 프로필로 돌아가기"
+                : "미완료 화면 예시 보기",
+              profilePreview ? "closeProfilePreview" : "previewIncomplete",
+              "quiet",
+            ),
+          )
+        : "") +
       actions(
-        ...(state.orgTab === "행정·선발"
+        ...(state.orgTab === "행정·선발" && !profilePreview
           ? [action("행정·선발 정보 저장", "saveAdministration", "primary")]
           : []),
         go("인력풀로", "ORG-02", "quiet"),
@@ -3940,8 +4005,20 @@ export function createAgencyWorkspace(root, options = {}) {
     }
   }
   function handleAgency(name, d) {
+    if (name === "previewIncomplete") {
+      profilePreview = true;
+      navigate("ORG-03", true);
+      return true;
+    }
+    if (name === "closeProfilePreview") {
+      profilePreview = false;
+      navigate("ORG-03", true);
+      return true;
+    }
     if (handleMatching(name, d)) return true;
     if (name.startsWith("senior:") || name.startsWith("recommend:")) {
+      profilePreview = false;
+      if (name.startsWith("senior:")) state.orgTab = "업무 프로필";
       state.selectedSenior = name.split(":")[1];
       state.selectedMatchJob = null;
       state.drafts["ORG-03"] = {};
@@ -3977,6 +4054,10 @@ export function createAgencyWorkspace(root, options = {}) {
         navigate("ORG-07");
         break;
       case "saveAdministration": {
+        if (profilePreview) {
+          toast("예시 화면에서는 정보를 저장하지 않습니다.");
+          break;
+        }
         const p = currentProfile();
         if (
           Object.hasOwn(d, "selection-score") &&
@@ -4522,8 +4603,100 @@ export function createAgencyWorkspace(root, options = {}) {
     return `<div class="screen desktop auth-desktop" data-screen="${id}">${desktopChrome(id)}<header class="auth-header"><span class="brand">JOB담</span><small>${label} 서비스</small></header><div class="auth-layout"><aside class="auth-aside"><div class="eyebrow">JOBDAM / ${role === "business" ? "BUSINESS" : role === "org" ? "PARTNER" : "WORKSPACE"}</div><h2>${role === "business" ? "경험 있는 인재와<br>새로운 가능성을." : "한 사람의 경험을,<br>알맞은 일자리로."}</h2><p>${role === "business" ? "필요한 업무를 함께 할 인재를 살펴보고 중개기관과 고용을 연결하세요." : "경험과 수행조건을 이해하고 기관의 상담·배치 판단을 지원합니다."}</p><div class="auth-aside-steps"><span>01　${role === "business" ? "공개 인재 탐색" : "프로필 정보 확인"}</span><span>02　${role === "business" ? "업무 역량 살펴보기" : "일자리 조건 비교"}</span><span>03　${role === "business" ? "기관에 고용 문의" : "배정 제안 보내기"}</span></div></aside><div class="screen-body">${c}</div></div></div>`;
   }
 
+  function orgChallenge(id = current) {
+    const key = ["ORG-JOIN", "ORG-TERMS"].includes(id) ? "join" : "login";
+    state.orgChallenges ||= {};
+    return (state.orgChallenges[key] ||= {
+      phone: "",
+      sentAt: 0,
+      verified: false,
+      failures: 0,
+    });
+  }
+  function resetOrgChallenge(id, clearPhone = false) {
+    const a = orgChallenge(id);
+    Object.assign(a, { sentAt: 0, verified: false, failures: 0 });
+    const draft = (state.drafts[id] ||= {});
+    delete draft.otp;
+    if (clearPhone) {
+      a.phone = "";
+      delete draft.phone;
+    }
+  }
+  function enterOrgScreen(id, from, initial = false) {
+    if (ENTRY !== "org") return;
+    if (id === "ORG-LOGIN" && (initial || from !== id)) resetOrgChallenge(id);
+    if (id === "ORG-JOIN" && (initial || from !== id)) {
+      const resume = initial ? state.orgJoinResume : from === "ORG-TERMS";
+      if (!resume) resetOrgChallenge(id, true);
+      if (initial) delete state.orgJoinResume;
+      else state.orgJoinResume = resume;
+    }
+    if (id === "ORG-07" && (initial || from !== id)) {
+      const resume = initial ? state.orgMatchingResume : from === "ORG-08";
+      if (!resume && matchingFlow().stage !== "offered") {
+        matchingFlow().stage = "setup";
+        matchingFlow().decisions = {};
+        state.match = "setup";
+        state.matchSelection = [];
+        state.drafts["ORG-07"] = {};
+      }
+      if (initial) delete state.orgMatchingResume;
+      else state.orgMatchingResume = resume;
+    }
+  }
+  function invalidateOrgCode(text) {
+    const a = orgChallenge();
+    a.sentAt = 0;
+    a.verified = false;
+    delete state.drafts[current]?.otp;
+    render();
+    authError(text);
+    save();
+  }
+  function historyLabel(key) {
+    const [group, field, detail] = key.split(".");
+    if (group === "values") return fieldByKey(field)?.label || field;
+    if (group === "meta")
+      return (
+        (fieldByKey(field)?.label || field) +
+        " · " +
+        ({ source: "정보 출처", selfStatus: "본인 확인", at: "확인 시각" }[
+          detail
+        ] || detail)
+      );
+    if (group === "agency")
+      return (
+        {
+          applicationStatus: "현재 신청 상태",
+          applicationRecorded: "신청 상태 확인",
+          eligibility: "공식 참여 자격",
+          eligibilityRecorded: "참여 자격 확인",
+          selection: "공식 선발 결과",
+          selectionRecorded: "선발 결과 확인",
+          selectionScore: "공식 선발 점수",
+          tieRank: "동점 처리 순번",
+          details: ADMIN_FIELDS[Number(detail)] || "행정정보",
+          matchPaused: "배정 보류",
+        }[field] || "행정·선발 · " + field
+      );
+    if (group === "documents") return "제출서류";
+    if (group === "commuteEstimates") return "통근 경로";
+    return key === "initialSaved" ? "프로필 저장 확인" : key;
+  }
+  function syncLocalSenior() {
+    if (ENTRY !== "org" || !options.storage) return false;
+    try {
+      const raw = options.storage.getItem(SENIOR_STORAGE_KEY);
+      return raw
+        ? syncCommittedSenior(state, JSON.parse(raw), newProfile, historyLabel)
+        : false;
+    } catch {
+      return false;
+    }
+  }
   function authenticationFields(id) {
-    const a = authSession("org"),
+    const a = orgChallenge(id),
       d = state.drafts[id] || {};
     if (a.verified && id === "ORG-JOIN")
       return box(
@@ -4532,7 +4705,7 @@ export function createAgencyWorkspace(root, options = {}) {
           action("다른 번호로 인증", "auth-change-phone", "quiet"),
         "soft",
       );
-    return `<div class="auth-methods">${field("휴대전화 번호", "phone", d.phone || a.phone, "tel")}${action(a.sentAt ? "인증번호 다시 받기" : "인증번호 받기", "auth-send-code", a.sentAt ? "" : "primary")}${a.sentAt ? field("인증번호 6자리", "otp") + "<small data-auth-timer>3분 이내에 입력해 주세요.</small>" + notice("화면 확인용 인증번호: 123456 · 실제 문자는 발송하지 않습니다.") + actions(action(id === "ORG-JOIN" ? "본인 인증 확인" : "로그인하기", "auth-verify-code", "primary")) : ""}<p class="error" role="alert" id="auth-error"></p></div>`;
+    return `<div class="auth-methods">${field("휴대전화 번호", "phone", d.phone || a.phone, "tel")}${action(a.sentAt ? "인증번호 다시 받기" : "인증번호 받기", "auth-send-code", a.sentAt ? "" : "primary")}${a.sentAt ? field("인증번호 6자리", "otp") + '<small data-auth-timer="org">3분 이내에 입력해 주세요.</small>' + notice("화면 확인용 인증번호: 123456 · 실제 문자는 발송하지 않습니다.") + actions(action(id === "ORG-JOIN" ? "본인 인증 확인" : "로그인하기", "auth-verify-code", "primary")) : ""}<p class="error" role="alert" id="auth-error"></p></div>`;
   }
   function authContent(id) {
     const d = state.drafts[id] || {},
@@ -4610,7 +4783,7 @@ export function createAgencyWorkspace(root, options = {}) {
     );
   }
   function handleAuth(name, d) {
-    const a = authSession("org");
+    const a = orgChallenge();
     if (name === "auth-send-code") {
       const phone = normalizedPhone(d.phone);
       if (!/^01[016789]\d{7,8}$/.test(phone)) {
@@ -4630,15 +4803,21 @@ export function createAgencyWorkspace(root, options = {}) {
       render();
       toast("화면 확인용 인증번호는 123456입니다.");
     } else if (name === "auth-verify-code") {
-      if (!a.sentAt || Date.now() - a.sentAt > 180000)
-        authError("인증번호가 만료되었습니다. 다시 받아주세요.");
-      else if (a.failures >= 5)
-        authError("인증 시도 횟수를 초과했습니다. 인증번호를 다시 받아주세요.");
+      if (a.failures >= 5)
+        invalidateOrgCode(
+          "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.",
+        );
+      else if (!a.sentAt || Date.now() - a.sentAt > 180000)
+        invalidateOrgCode("인증번호가 만료되었습니다. 다시 받아주세요.");
       else if (normalizedPhone(d.phone) !== a.phone)
         authError("인증번호를 받은 휴대전화 번호를 입력해 주세요.");
       else if (d.otp !== "123456") {
         a.failures++;
-        authError("인증번호가 일치하지 않습니다.");
+        if (a.failures >= 5)
+          invalidateOrgCode(
+            "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.",
+          );
+        else authError(`인증번호가 맞지 않아요. (${a.failures}/5회)`);
       } else {
         a.verified = true;
         delete state.drafts[current]?.otp;
@@ -4646,7 +4825,11 @@ export function createAgencyWorkspace(root, options = {}) {
           render();
           toast("본인 인증을 확인했습니다. 기본정보 입력을 이어가세요.");
         } else if (state.accountConsents.org?.terms) {
-          a.signedIn = true;
+          Object.assign(authSession("org"), {
+            phone: a.phone,
+            verified: true,
+            signedIn: true,
+          });
           navigate("ORG-01", true);
         } else navigate("ORG-JOIN", true);
       }
@@ -4683,7 +4866,11 @@ export function createAgencyWorkspace(root, options = {}) {
           at: timestamp(),
           source: "본인 직접 동의",
         });
-        a.signedIn = true;
+        Object.assign(authSession("org"), {
+          phone: a.phone,
+          verified: true,
+          signedIn: true,
+        });
         navigate("ORG-01");
         toast("가입을 완료했습니다.");
       }
@@ -4831,9 +5018,18 @@ export function createAgencyWorkspace(root, options = {}) {
     const el = root?.querySelector("[data-auth-timer]");
     if (!el) return;
     const elapsed = Math.floor(
-        (Date.now() - authSession(el.dataset.authTimer || "org").sentAt) / 1000,
+        (Date.now() -
+          (el.dataset.authTimer === "business"
+            ? authSession("business")
+            : orgChallenge()
+          ).sentAt) /
+          1000,
       ),
       remaining = Math.max(0, 180 - elapsed);
+    if (!remaining && el.dataset.authTimer !== "business") {
+      invalidateOrgCode("인증번호가 만료되었습니다. 다시 받아주세요.");
+      return;
+    }
     el.textContent = remaining
       ? `유효시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")} · ${elapsed < 60 ? `${60 - elapsed}초 후 재발송 가능` : "재발송 가능"}`
       : "인증번호가 만료되었습니다. 다시 받아주세요.";
@@ -4865,11 +5061,18 @@ export function createAgencyWorkspace(root, options = {}) {
             ];
       const view = Object.fromEntries(keys.map((key) => [key, state[key]]));
       state = { ...state, ...latest, ...view };
+      auditBaseline = profileSnapshot(state.profiles);
     } catch {
       storageFailed = true;
     }
   }
   function onStorage(event) {
+    if (event.key === SENIOR_STORAGE_KEY) {
+      refreshState();
+      if (syncLocalSenior()) save();
+      render();
+      return;
+    }
     if (event.key !== ORG_STORAGE_KEY) return;
     const identity = JSON.stringify(state.authSessions[ENTRY]);
     refreshState();
@@ -4901,6 +5104,7 @@ export function createAgencyWorkspace(root, options = {}) {
   } catch {
     storageFailed = true;
   }
+  auditBaseline = profileSnapshot(state.profiles);
   migrateInquiryState(state);
   state.jobDrafts ||= state.drafts["ORG-05"]
     ? { [state.editJob || "new"]: clone(state.drafts["ORG-05"]) }
@@ -4933,6 +5137,8 @@ export function createAgencyWorkspace(root, options = {}) {
     resolvePath(
       options.path || (ENTRY === "business" ? "/business" : "/org"),
     ) || "ORG-01";
+  enterOrgScreen(current, null, true);
+  if (syncLocalSenior() || ENTRY === "org") save();
   root?.ownerDocument.defaultView?.addEventListener("storage", onStorage);
   root?.addEventListener("click", onClick);
   root?.addEventListener("change", onChange);
@@ -4947,6 +5153,10 @@ export function createAgencyWorkspace(root, options = {}) {
         current = "ORG-01";
         render();
         return;
+      }
+      if (next !== current) {
+        enterOrgScreen(next, current);
+        save();
       }
       current = next;
       render();

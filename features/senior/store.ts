@@ -1,9 +1,23 @@
 "use client";
 import { useMemo, useSyncExternalStore } from "react";
-import type { Answers } from "./questions";
+import {
+  profileQuestions,
+  experienceQuestions,
+  type Answers,
+} from "./questions";
+import { recordSeniorChanges } from "../org-workspace/profile-history.mjs";
 export type HomeState =
   "incomplete" | "ready" | "screening" | "pending" | "confirmed";
 export type SeniorData = {
+  profileHistory?: {
+    id: string;
+    key: string;
+    label: string;
+    before: unknown;
+    after: unknown;
+    source: string;
+    at: string;
+  }[];
   phone: string;
   answers: Answers;
   draft: Answers | null;
@@ -117,7 +131,27 @@ export function useSenior() {
     save(change: Partial<SeniorData>) {
       try {
         const data = parse(snapshot());
-        localStorage.setItem(key, JSON.stringify({ ...data, ...change }));
+        const next = { ...data, ...change };
+        const labels = Object.fromEntries(
+          [...profileQuestions, ...experienceQuestions].map((q) => [
+            "answers." + q.code,
+            q.label,
+          ]),
+        );
+        Object.assign(labels, {
+          "answers.story_0": "예전에 하셨던 일·역할",
+          "answers.story_1": "집·동네에서 해온 일과 역할",
+          "answers.story_2": "직접 맡아 하신 일",
+          experiences: "경력·교육·자격·제출서류",
+          phone: "연락처",
+          publicFields: "프로필 공개 항목",
+          marketing: "서비스 소식 수신",
+          aiConsent: "AI 분석 선택 동의",
+          privacyAt: "개인정보 이용 동의",
+          termsAt: "이용약관 동의",
+        });
+        next.profileHistory = recordSeniorChanges(data, next, labels);
+        localStorage.setItem(key, JSON.stringify(next));
         window.dispatchEvent(new Event(event));
         return true;
       } catch {
