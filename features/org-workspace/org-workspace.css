@@ -1089,3 +1089,55 @@
 .org-workspace .skip-link:focus {
   transform: translateY(0);
 }
+
+/* Agency review adjustments; keep the business and senior screens unchanged. */
+.org-workspace:not(.business-workspace) .auth-aside p,
+.org-workspace:not(.business-workspace) .auth-layout .screen-body > .muted {
+  font-weight: 450;
+}
+.org-workspace:not(.business-workspace) .auth-layout .screen-body > h2,
+.org-workspace [data-screen="ORG-01"] .screen-body > h2 {
+  font-weight: 750;
+}
+.org-workspace [data-screen="ORG-JOIN"] [data-action="auth-change-phone"] {
+  font-weight: 650;
+}
+.org-workspace:not(.business-workspace) .sidebar hr {
+  border-top-color: #111;
+}
+.org-workspace [data-screen="ORG-TERMS"] .check input[type="checkbox"] {
+  appearance: none;
+  border: 1px solid #829187;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+.org-workspace [data-screen="ORG-TERMS"] .check input[type="checkbox"]:checked {
+  border-color: var(--green);
+  background-color: var(--green);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4 10 4 4 8-9' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.org-workspace [data-screen="ORG-02"] select,
+.org-workspace [data-screen="ORG-05"] select {
+  appearance: none;
+  padding-right: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='18' viewBox='0 0 12 18'%3E%3Cpath d='m3 6 3-3 3 3M3 12l3 3 3-3' fill='none' stroke='%235a6d62' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 18px;
+}
+.org-workspace [data-screen="ORG-07"] .table-wrap td:last-child {
+  min-width: 148px;
+}
+.org-workspace [data-screen="ORG-07"] .table-wrap td:last-child .button {
+  white-space: nowrap;
+  word-break: keep-all;
+  min-width: 124px;
+}
+@media (forced-colors: active) {
+  .org-workspace [data-screen="ORG-TERMS"] .check input[type="checkbox"],
+  .org-workspace [data-screen="ORG-02"] select,
+  .org-workspace [data-screen="ORG-05"] select {
+    appearance: auto;
+  }
+}
