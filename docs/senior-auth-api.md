@@ -1,6 +1,6 @@
 # 시니어 로그인 API 연결 안내
 
-2026-11-25 · 작업 브랜치 `fix/senior-interview-resume`
+2026-11-25 · API 작업 브랜치 `codex/senior-auth-api` · 화면 보관 브랜치 `fix/senior-interview-resume`
 
 ## 지금 준비한 범위
 
