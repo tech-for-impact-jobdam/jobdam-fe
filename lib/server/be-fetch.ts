@@ -7,11 +7,18 @@ export type BeFetchOptions = Omit<
 
 export class BeHttpError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly resendAvailableAt?: string;
 
-  constructor(status: number) {
+  constructor(
+    status: number,
+    info: { code?: string; resendAvailableAt?: string } = {},
+  ) {
     super(`BE 요청 실패 (HTTP ${status})`);
     this.name = "BeHttpError";
     this.status = status;
+    this.code = info.code;
+    this.resendAvailableAt = info.resendAvailableAt;
   }
 }
 
@@ -85,8 +92,62 @@ export async function beFetch(
     );
   }
   if (!response.ok) {
-    await response.body?.cancel();
-    throw new BeHttpError(response.status);
+    // Keep only documented machine codes/timestamps. Never expose upstream
+    // messages, field reasons, request bodies, credentials or arbitrary details.
+    const allowed = new Set([
+      "INVALID_JSON",
+      "VALIDATION_FAILED",
+      "OTP_RESEND_TOO_SOON",
+      "OTP_RATE_LIMITED",
+      "SMS_DELIVERY_UNAVAILABLE",
+      "OTP_INVALID",
+      "OTP_INVALIDATED",
+      "ACCOUNT_ALREADY_EXISTS",
+      "ROLE_CONFLICT",
+      "SIGNUP_VERIFICATION_INVALIDATED",
+      "IDEMPOTENCY_KEY_CONFLICT",
+    ]);
+    const info: { code?: string; resendAvailableAt?: string } = {};
+    const reader = response.body?.getReader();
+    if (reader) {
+      try {
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 16384) break;
+          chunks.push(value);
+        }
+        if (size <= 16384) {
+          const bytes = new Uint8Array(size);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.length;
+          }
+          const body = JSON.parse(new TextDecoder().decode(bytes));
+          if (allowed.has(body?.code)) info.code = body.code;
+          const at = body?.details?.resendAvailableAt;
+          if (
+            typeof at === "string" &&
+            at.length < 64 &&
+            Number.isFinite(Date.parse(at))
+          )
+            info.resendAvailableAt = new Date(at).toISOString();
+        }
+      } catch {
+        /* Missing/malformed error JSON keeps the status-only error. */
+      } finally {
+        try {
+          await reader.cancel();
+        } catch {
+          /* Already closed. */
+        }
+      }
+    }
+    throw new BeHttpError(response.status, info);
   }
   return response;
 }

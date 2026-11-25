@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Authentication inputs must not appear in development Server Action logs.
+  logging: { serverFunctions: false },
   /* config options here */
   experimental: {
     agentFeedback: true,

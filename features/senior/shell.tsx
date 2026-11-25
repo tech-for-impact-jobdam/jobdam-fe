@@ -5,13 +5,17 @@ import { useEffect, useRef } from "react";
 import { BottomNav } from "@/features/jobs/bottom-nav";
 import s from "./senior.module.css";
 import { useSenior } from "./store";
+import { useSeniorAuth } from "../auth/senior-context";
 export function SeniorShell({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
     router = useRouter(),
     store = useSenior();
   const protectedPage = path !== "/senior" && path !== "/senior/login";
+  const auth = useSeniorAuth();
   const signedIn =
-    store.data.signedIn ?? !!(store.data.phone && store.data.termsAt);
+    auth.mode === "api"
+      ? auth.hasSession
+      : (store.data.signedIn ?? !!(store.data.phone && store.data.termsAt));
   useEffect(() => {
     if (store.ready && !store.error && protectedPage && !signedIn)
       router.replace("/senior/login");

@@ -164,3 +164,46 @@ test("HTTP and transport failures do not expose upstream contents", async () => 
     (error) => !error.message.includes("private"),
   );
 });
+
+test("only allowlisted auth error codes and safe timestamps survive upstream errors", async () => {
+  process.env.BE_BASE_URL = "https://example.test/api";
+  delete process.env.DEV_API_KEY;
+  globalThis.fetch = async () =>
+    Response.json(
+      {
+        code: "OTP_INVALID",
+        message: "secret-key",
+        details: { password: "secret" },
+      },
+      { status: 422 },
+    );
+  await assert.rejects(
+    () => beFetch("/v1/auth/otp-verifications"),
+    (error) =>
+      error.code === "OTP_INVALID" && !JSON.stringify(error).includes("secret"),
+  );
+  globalThis.fetch = async () =>
+    Response.json(
+      { code: "unknown-secret", details: { token: "secret" } },
+      { status: 401 },
+    );
+  await assert.rejects(
+    () => beFetch("/health"),
+    (error) =>
+      error.code === undefined && !JSON.stringify(error).includes("secret"),
+  );
+});
+test("oversized or malformed error bodies keep status without exposing raw data", async () => {
+  process.env.BE_BASE_URL = "https://example.test/api";
+  delete process.env.DEV_API_KEY;
+  for (const body of [
+    "not-json-secret",
+    JSON.stringify({ padding: "x".repeat(17000), code: "OTP_INVALID" }),
+  ]) {
+    globalThis.fetch = async () => new Response(body, { status: 500 });
+    await assert.rejects(
+      () => beFetch("/health"),
+      (error) => error.status === 500 && error.code === undefined,
+    );
+  }
+});
