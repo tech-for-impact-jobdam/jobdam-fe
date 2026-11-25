@@ -5,8 +5,17 @@ import {
   ORG_STORAGE_KEY,
 } from "../org-workspace/workspace-engine.mjs";
 
-const business = (options) =>
-  createAgencyWorkspace(null, { audience: "business", ...options });
+const business = (options = {}) => {
+  const { guest, ...rest } = options;
+  return createAgencyWorkspace(null, {
+    audience: "business",
+    savedState: guest
+      ? undefined
+      : JSON.parse(rest.storage?.getItem(ORG_STORAGE_KEY) || "null") ||
+        memberState(),
+    ...rest,
+  });
+};
 const form = {
   company: "가상 나눔식당",
   "contact-name": "가상 담당자",
@@ -23,7 +32,7 @@ function memory() {
   };
 }
 function memberState() {
-  const s = business().getState();
+  const s = createAgencyWorkspace(null, { audience: "business" }).getState();
   s.businessAccounts["01000000000"] = {
     company: "가상 기업 A",
     name: "가상 담당 A",
@@ -42,7 +51,7 @@ function memberState() {
 }
 
 test("all seven business screens render and anonymous settings show login", () => {
-  const app = business();
+  const app = business({ guest: true });
   for (const id of [
     "BUS-01",
     "BUS-02",
@@ -110,25 +119,20 @@ test("per-field publication and withdrawal apply to direct detail and pending in
   app.updatePath("/business/talents/P-101");
   assert.match(app.renderToString(), /공개되지 않은 프로필/);
 });
-test("guest inquiry validates required consent, phone and email", () => {
+test("member inquiry requires body and consent; contact data always comes from account", () => {
   const app = business();
   app.dispatch("generalInquiry");
-  for (const bad of [
-    { "inquiry-consent": false },
-    { "contact-phone": "123" },
-    { "contact-email": "invalid" },
-    { "inquiry-body": "  " },
-  ])
+  for (const bad of [{ "inquiry-consent": false }, { "inquiry-body": "  " }])
     assert.match(
       app.dispatch("submitInquiry", { ...form, ...bad }),
-      /필수 정보/,
+      /문의 내용과 문의 동의/,
     );
   assert.equal(app.getState().inquiries.length, 0);
 });
-test("guest submission links the chosen talent to the agency inbox and prevents duplicate submit", () => {
+test("member submission links the chosen talent to the agency inbox and prevents duplicate submit", () => {
   const storage = memory(),
     org = createAgencyWorkspace(null, { storage }),
-    app = business({ storage });
+    app = business({ storage, savedState: memberState() });
   app.dispatch("inquire:P-101");
   assert.equal(app.dispatch("submitInquiry", form), "");
   assert.equal(app.getState().inquiries[0].seniorId, "S-101");
@@ -137,7 +141,7 @@ test("guest submission links the chosen talent to the agency inbox and prevents 
   assert.equal(app.getState().inquiries.length, 1);
   org.show("ORG-09");
   org.dispatch("inquiries:전체");
-  assert.match(org.renderToString(), /가상 나눔식당/);
+  assert.match(org.renderToString(), /가상 기업 A/);
   assert.match(org.renderToString(), /P-101/);
   assert.equal(org.getState().inquiries[0].status, "신규");
   const restored = business({ storage, path: "/business/inquiry" });
@@ -169,17 +173,17 @@ test("storage failure rolls back submission and preserves the filled inquiry", (
   assert.equal(app.getState().inquiries.length, 0);
   assert.equal(app.getState().drafts["BUS-03"].company, form.company);
 });
-test("member inquiry prefill can be overridden without changing account data", () => {
+test("member inquiry contacts are read-only and ignore forged form contact fields", () => {
   const app = business({ savedState: memberState() });
   app.dispatch("generalInquiry");
   assert.match(app.renderToString(), /가상 기업 A/);
-  assert.match(app.renderToString(), /회원 정보를 불러왔습니다/);
+  assert.match(app.renderToString(), /계정에 등록된 정보를 사용합니다/);
   app.dispatch("submitInquiry", form);
   assert.equal(
     app.getState().businessAccounts["01000000000"].company,
     "가상 기업 A",
   );
-  assert.equal(app.getState().inquiries[0].company, form.company);
+  assert.equal(app.getState().inquiries[0].company, "가상 기업 A");
 });
 test("logout clears inquiry contact drafts without changing the agency session", () => {
   const s = memberState();
@@ -301,7 +305,7 @@ test("switching phone clears the previous account’s optional consent draft", (
 });
 
 test("isolated signup model requires both consents and persists only the business account", () => {
-  const app = business({ storage: memory() });
+  const app = business({ storage: memory(), guest: true });
   app.show("BUS-JOIN");
   app.dispatch("auth-send-code", { phone: "01000000000" });
   app.dispatch("auth-verify-code", { phone: "01000000000", otp: "123456" });
@@ -366,14 +370,60 @@ test("inquiry navigation preserves receipt; only new inquiry starts a new form",
   app.dispatch("generalInquiry");
   app.dispatch("submitInquiry", form);
   const receipt = app.getState().inquirySent;
-  assert.match(app.renderToString(), /고용 문의가 접수되었습니다/);
-  assert.match(app.renderToString(), /가상 나눔식당/);
+  assert.match(app.renderToString(), /지원사업 문의가 접수되었습니다/);
+  assert.match(app.renderToString(), /가상 기업 A/);
   assert.match(app.renderToString(), /오전 방문객 안내 업무/);
   app.updatePath("/business");
   app.updatePath("/business/inquiry");
   assert.equal(app.getState().inquirySent, receipt);
   assert.match(app.renderToString(), /새 문의 작성/);
   app.dispatch("newInquiry");
-  assert.doesNotMatch(app.renderToString(), /고용 문의가 접수되었습니다/);
+  assert.doesNotMatch(app.renderToString(), /지원사업 문의가 접수되었습니다/);
   assert.equal(app.getState().inquiries.length, 1);
+});
+
+test("anonymous talent, inquiry and settings entries show login and cannot submit", () => {
+  for (const path of [
+    "/business",
+    "/business/talents/P-101",
+    "/business/inquiry",
+    "/business/settings",
+  ]) {
+    const app = business({ guest: true, path });
+    assert.match(app.renderToString(), /민간 수요처 로그인/);
+    assert.doesNotMatch(
+      app.renderToString(),
+      /공개 인재 P-101|가입 없이 인재풀/,
+    );
+    app.dispatch("submitInquiry", form);
+    assert.equal(app.getState().inquiries.length, 0);
+  }
+});
+test("login returns to the requested inquiry and contact overrides cannot escape account values", () => {
+  const saved = memberState();
+  saved.authSessions.business = {
+    phone: "",
+    signedIn: false,
+    verified: false,
+    sentAt: 0,
+    failures: 0,
+  };
+  const app = business({ savedState: saved, path: "/business/inquiry" });
+  app.dispatch("auth-send-code", { phone: "01000000000" });
+  app.dispatch("auth-verify-code", { phone: "01000000000", otp: "123456" });
+  assert.match(app.renderToString(), /지원사업 문의/);
+  assert.doesNotMatch(
+    app.renderToString(),
+    /name="company"|name="contact-phone"/,
+  );
+  app.dispatch("generalInquiry");
+  app.dispatch("submitInquiry", {
+    ...form,
+    company: "위조",
+    "contact-phone": "01099999999",
+  });
+  const q = app.getState().inquiries[0];
+  assert.equal(q.company, "가상 기업 A");
+  assert.equal(q.phone, "01000000000");
+  assert.equal(q.kind, "support");
 });

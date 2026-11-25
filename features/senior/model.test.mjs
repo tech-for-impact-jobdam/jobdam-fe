@@ -56,24 +56,35 @@ test("아니오와 없음은 미응답과 구분한다", () => {
   assert.equal(answered("  "), false);
   assert.equal(answered([]), false);
 });
-test("필수 질문만 모두 채우면 선택 응답·기관 확인과 별개로 100%다", async () => {
+test("필수정보는 기관과 같은 33행 기준으로 계산하며 서류·기관 확인 없이 100%가 되지 않는다", async () => {
+  const emptyData = {};
   const { profileQuestions } = await import("./questions.ts");
-  const required = profileQuestions.filter((q) => q.required);
-  const answers = Object.fromEntries(
-    required.map((q) => [q.code, q.type === "multi" ? ["없음"] : "아니오"]),
-  );
-  const full = completion(answers, null);
-  assert.equal(full.percent, 100);
-  assert.equal(full.total, required.length);
-  assert.equal(full.completed, required.length);
-  assert.equal(full.institutionPending, true);
-  assert.equal(completion({}, "2026-11-16", true).percent, 0);
-  delete answers[required[0].code];
-  assert.ok(completion(answers, null).percent < 100);
-  const before = completion(answers, null).percent;
-  const optional = profileQuestions.find((q) => !q.required);
-  answers[optional.code] = "선택 응답";
-  assert.equal(completion(answers, null).percent, before);
+  const { createAgencyWorkspace } =
+    await import("../org-workspace/workspace-engine.mjs");
+  const data = {
+    ...emptyData,
+    phone: "01000000000",
+    answers: Object.fromEntries(
+      profileQuestions.map((q) => [
+        q.code,
+        q.type === "multi"
+          ? [q.options?.[0] || "없음"]
+          : q.options?.[0] || "확인",
+      ]),
+    ),
+    experiences: [],
+    termsAt: "2026-11-25",
+    interviewSaved: true,
+    profileHistory: [],
+  };
+  const progress = completion(data);
+  assert.equal(progress.total, 33);
+  assert.ok(progress.percent < 100);
+  assert.equal(progress.institutionPending, true);
+  const state = createAgencyWorkspace(null).getState();
+  const before = JSON.stringify(state);
+  completion(data, state);
+  assert.equal(JSON.stringify(state), before);
 });
 test("대기 중 제안은 근무조건 확인 후에만 수락할 수 있다", () => {
   assert.equal(canAccept("PENDING", false), false);

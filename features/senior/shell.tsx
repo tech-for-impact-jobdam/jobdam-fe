@@ -1,11 +1,21 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { BottomNav } from "@/features/jobs/bottom-nav";
 import s from "./senior.module.css";
+import { useSenior } from "./store";
 export function SeniorShell({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
+  const path = usePathname(),
+    router = useRouter(),
+    store = useSenior();
+  const protectedPage = path !== "/senior" && path !== "/senior/login";
+  const signedIn =
+    store.data.signedIn ?? !!(store.data.phone && store.data.termsAt);
+  useEffect(() => {
+    if (store.ready && !store.error && protectedPage && !signedIn)
+      router.replace("/senior/login");
+  }, [store.ready, store.error, protectedPage, signedIn, router]);
   const content = useRef<HTMLElement>(null);
   useEffect(() => {
     content.current?.scrollTo(0, 0);
@@ -22,9 +32,15 @@ export function SeniorShell({ children }: { children: React.ReactNode }) {
         <span>{path === "/senior" ? "방문 준비" : "나의 JOB담"}</span>
       </header>
       <main ref={content} className={s.contentViewport}>
-        <div className={s.main}>{children}</div>
+        <div className={s.main}>
+          {protectedPage && store.ready && !signedIn ? (
+            <p role="status">로그인 정보를 확인하고 있어요.</p>
+          ) : (
+            children
+          )}
+        </div>
       </main>
-      {!simple && <BottomNav />}
+      {!simple && signedIn && <BottomNav />}
     </div>
   );
 }

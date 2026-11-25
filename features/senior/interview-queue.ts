@@ -1,4 +1,9 @@
-import { answered, type Answers, type Question } from "./questions.ts";
+import {
+  answered,
+  questionVisible,
+  type Answers,
+  type Question,
+} from "./questions.ts";
 export type InterviewStep = {
   question: Question;
   stage: number;
@@ -19,6 +24,7 @@ export function pendingInterviewSteps(
   const missing = steps.filter(
     (step) =>
       !step.summary &&
+      questionVisible(step.question, answers) &&
       step.question.type !== "intro" &&
       !answered(answers[step.question.code]) &&
       (started || step.stage <= 11),

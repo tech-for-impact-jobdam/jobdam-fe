@@ -1,19 +1,35 @@
-import { answered, profileQuestions, type Answers } from "./questions.ts";
+import { createAgencyWorkspace } from "../org-workspace/workspace-engine.mjs";
+import { SENIOR_STORAGE_KEY } from "../org-workspace/profile-history.mjs";
+import type { SeniorData } from "./store";
+// Both audiences use the wireframe's same required-row rules. The evaluator
+// uses an isolated storage adapter and never writes to browser storage.
 export function completion(
-  answers: Answers,
-  _termsAt: string | null,
-  verified = false,
+  data: SeniorData,
+  organizationState?: object | null,
 ) {
-  const required = profileQuestions.filter((question) => question.required);
-  const total = required.length;
-  const completed = required.filter((question) =>
-    answered(answers[question.code]),
-  ).length;
+  const app = createAgencyWorkspace(null, {
+    savedState: organizationState
+      ? structuredClone(organizationState)
+      : undefined,
+    storage: {
+      getItem: (key: string) =>
+        key === SENIOR_STORAGE_KEY
+          ? JSON.stringify({ ...data, interviewSaved: true })
+          : null,
+      setItem() {},
+    },
+  });
+  const result = app.profileProgress();
   return {
-    completed,
-    total,
-    percent: total ? Math.floor((completed / total) * 100) : 100,
-    institutionPending: !verified,
+    ...result,
+    completed: result.done,
+    percent: result.total
+      ? Math.round((result.done / result.total) * 100)
+      : 100,
+    institutionPending: result.missing.some(
+      (row: { owner: string }) =>
+        row.owner === "agency" || row.owner === "document",
+    ),
   };
 }
 export function canAccept(status: string | undefined, checked: boolean) {

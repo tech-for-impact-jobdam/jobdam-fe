@@ -90,6 +90,17 @@ export function auditProfiles(before, profiles, label) {
     }
   }
 }
+export const PUBLIC_PROFILE_FIELDS = [
+  "경력·경험 요약",
+  "업무 역량",
+  "희망 근무조건",
+];
+export function publicProfileShared(data) {
+  if (typeof data.publicShared === "boolean") return data.publicShared;
+  return PUBLIC_PROFILE_FIELDS.every((field) =>
+    data.publicFields?.includes(field),
+  );
+}
 export const SENIOR_STORAGE_KEY = "jobdam:demo:senior-webapp:v1";
 export const SENIOR_FIELDS = {
   name: "name",
@@ -159,7 +170,18 @@ export function syncCommittedSenior(state, data, createProfile, label) {
       source: "어르신 앱 · 본인 저장",
     };
   });
+  const shared = publicProfileShared(data);
+  const publicationChanged =
+    state.consent !== !!shared ||
+    !equal(state.publish, {
+      career: !!shared,
+      skills: !!shared,
+      wishes: !!shared,
+    });
+  state.consent = !!shared;
+  state.publish = { career: !!shared, skills: !!shared, wishes: !!shared };
   const changed =
+    publicationChanged ||
     !equal(p.values, values) ||
     !p.initialSaved ||
     history.some((h) => !p.history.some((old) => old.id === h.id));

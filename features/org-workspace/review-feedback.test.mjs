@@ -213,3 +213,29 @@ test("history view retains more than eight records", () => {
   app.getState().orgTab = "제출서류·출처";
   assert.match(app.renderToString(), /변경·확인 이력.*\(12\)/);
 });
+
+test("real agency entry is guarded while its isolated data model remains testable", () => {
+  const app = create({ enforceAuth: true, path: "/org" });
+  assert.match(app.renderToString(), /중개기관 로그인/);
+  assert.doesNotMatch(app.renderToString(), /오늘 확인할 업무/);
+});
+test("fixed public sharing does not widen legacy partial consent", async () => {
+  const { publicProfileShared } = await import("./profile-history.mjs");
+  assert.equal(
+    publicProfileShared({ publicFields: ["경력·경험 요약"] }),
+    false,
+  );
+  assert.equal(
+    publicProfileShared({
+      publicFields: ["경력·경험 요약", "업무 역량", "희망 근무조건"],
+    }),
+    true,
+  );
+  assert.equal(
+    publicProfileShared({
+      publicShared: false,
+      publicFields: ["경력·경험 요약", "업무 역량", "희망 근무조건"],
+    }),
+    false,
+  );
+});

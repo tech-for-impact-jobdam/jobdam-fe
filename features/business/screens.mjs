@@ -83,6 +83,21 @@ export function createBusinessScreens(ctx) {
     render();
     authError(text);
   }
+  function guard(id) {
+    if (
+      ["BUS-01", "BUS-02", "BUS-03", "BUS-SETTINGS"].includes(id) &&
+      !member()
+    ) {
+      state().businessReturnScreen = id;
+      return "BUS-LOGIN";
+    }
+    return id;
+  }
+  function afterLogin() {
+    const next = state().businessReturnScreen || "BUS-01";
+    delete state().businessReturnScreen;
+    navigate(next, true);
+  }
   function publicProfiles() {
     const s = state();
     return Object.values(s.profiles).flatMap((p) => {
@@ -117,17 +132,6 @@ export function createBusinessScreens(ctx) {
         ),
     );
   }
-  function memberDefaults() {
-    const m = member();
-    return m
-      ? {
-          company: m.company,
-          "contact-name": m.name,
-          "contact-phone": m.phone,
-          "contact-email": m.email,
-        }
-      : {};
-  }
   function owner() {
     return member() ? phone(session().phone) : "";
   }
@@ -147,13 +151,13 @@ export function createBusinessScreens(ctx) {
     s.inquiryTalent = id;
     if (id) s.talent = id;
     s.inquiryOwner = owner();
-    s.drafts["BUS-03"] = memberDefaults();
+    s.drafts["BUS-03"] = {};
     navigate("BUS-03", true);
   }
   function talentSummary(id) {
     if (!id)
       return box(
-        "<h3>일반 고용·지원사업 문의</h3><p>필요한 인력과 업무, 지원사업에 대해 문의해 주세요.</p>",
+        "<h3>고용지원사업 상담</h3><p>참여할 수 있는 지원사업과 대상 요건, 모집 시기, 신청 절차를 문의해 주세요.</p>",
         "soft",
       );
     const p = publicProfiles().find((p) => p.id === id);
@@ -177,6 +181,7 @@ export function createBusinessScreens(ctx) {
     );
   }
   function content(id) {
+    if (guard(id) !== id) return authContent("BUS-LOGIN");
     const s = state();
     if (id === "BUS-03" && (s.inquiryOwner || "") !== owner()) {
       clearInquiry();
@@ -197,12 +202,12 @@ export function createBusinessScreens(ctx) {
         field("업무·경험·지역 검색", "talent-query", d["talent-query"] || "") +
         action("인재 찾기", "searchTalent", "primary") +
         notice(
-          "회원가입 없이 열람·문의할 수 있습니다. 이름·연락처·건강·서류·인터뷰 원문은 공개되지 않습니다.",
+          "회원 계정으로 인재를 살펴보고 문의할 수 있습니다. 시니어의 이름·연락처·건강·서류·인터뷰 원문은 공개되지 않습니다.",
         ) +
         (list.length
           ? `<div class="cards">${list.map(card).join("")}</div>`
           : '<div class="empty">조건에 맞는 공개 인재가 없습니다.</div>') +
-        actions(action("일반 고용·지원사업 문의", "generalInquiry", "quiet"))
+        actions(action("지원사업 문의", "generalInquiry", "quiet"))
       );
     }
     if (id === "BUS-02") {
@@ -237,13 +242,18 @@ export function createBusinessScreens(ctx) {
       if (sent)
         return (
           intro(
-            "고용 문의가 접수되었습니다.",
+            (sent.kind === "support" ? "지원사업 문의" : "고용 문의") +
+              "가 접수되었습니다.",
             "담당 기관에서 내용을 확인한 후 안내합니다.",
           ) +
           notice("시연 접수이며 실제 기관에는 전달되지 않습니다.") +
           box(
             row("문의번호", esc(sent.id)) +
-              row("관심 인재", esc(sent.talentId || "일반 문의")) +
+              row(
+                "문의 유형",
+                sent.kind === "support" ? "지원사업 문의" : "고용 문의",
+              ) +
+              (sent.talentId ? row("관심 인재", esc(sent.talentId)) : "") +
               row("진행 상태", badge(sent.status)) +
               row("기업·기관명", esc(sent.company)) +
               row("담당자명", esc(sent.contactName)) +
@@ -257,23 +267,41 @@ export function createBusinessScreens(ctx) {
             action("새 문의 작성", "newInquiry"),
           )
         );
-      const v = { ...memberDefaults(), ...d };
+      const v = d,
+        m = member();
+      if (!m?.company || !m.name || !m.phone)
+        return (
+          intro("계정 정보를 먼저 등록해 주세요.") +
+          go("계정 정보 등록", "BUS-JOIN")
+        );
+      const talentInquiry = !!s.inquiryTalent;
       return (
         intro(
-          "고용 문의·지원사업 안내",
+          talentInquiry ? "고용 문의" : "지원사업 문의",
           "문의 내용은 담당 중개기관에 전달됩니다.",
         ) +
         talentSummary(s.inquiryTalent) +
-        (member()
-          ? '<p class="muted">회원 정보를 불러왔습니다. 이번 문의에 사용할 연락처를 수정할 수 있습니다.</p>'
-          : "") +
-        `<div class="fields">${field("기업·기관명 (필수)", "company", v.company)}${field("담당자명 (필수)", "contact-name", v["contact-name"])}${field("전화번호 (필수)", "contact-phone", v["contact-phone"], "tel")}${field("이메일 (선택)", "contact-email", v["contact-email"], "email")}</div>` +
-        area("필요한 업무·근무조건 (필수)", "inquiry-body", v["inquiry-body"]) +
-        check(
-          "고용지원사업 상담도 받고 싶습니다",
-          "support-request",
-          !!v["support-request"],
+        box(
+          "<h3>문의 담당자 정보</h3><p>계정에 등록된 정보를 사용합니다. 따로 입력하지 않아도 됩니다.</p>" +
+            row("기업·기관명", esc(m.company)) +
+            row("담당자명", esc(m.name)) +
+            row("전화번호", esc(m.phone)) +
+            row("이메일", esc(m.email || "미등록")),
         ) +
+        area(
+          talentInquiry
+            ? "필요한 업무·근무조건 (필수)"
+            : "지원사업 문의 내용 (필수)",
+          "inquiry-body",
+          v["inquiry-body"],
+        ) +
+        (talentInquiry
+          ? check(
+              "고용지원사업 상담도 받고 싶습니다",
+              "support-request",
+              !!v["support-request"],
+            )
+          : "") +
         box(
           "<h3>고용지원사업 안내</h3><p>근무 형태와 기업의 채용 여건에 맞춰 담당 기관이 대상 요건·모집 시기·참여 절차를 확인해 안내합니다.</p>",
         ) +
@@ -314,8 +342,7 @@ export function createBusinessScreens(ctx) {
           "공개 인재를 탐색하고 담당 기관과 연결하세요.",
         ) +
         authenticationFields("BUS-LOGIN") +
-        actions(go("아직 계정이 없으신가요? 회원가입", "BUS-JOIN", "primary")) +
-        actions(go("가입 없이 인재풀 살펴보기", "BUS-01", "quiet"))
+        actions(go("아직 계정이 없으신가요? 회원가입", "BUS-JOIN", "primary"))
       );
     if (id === "BUS-JOIN")
       return (
@@ -447,7 +474,7 @@ export function createBusinessScreens(ctx) {
         ) {
           a.signedIn = true;
           clearInquiry();
-          navigate("BUS-01", true);
+          afterLogin();
         } else navigate("BUS-JOIN", true);
       }
     } else if (name === "auth-change-phone") {
@@ -490,7 +517,7 @@ export function createBusinessScreens(ctx) {
         };
         a.signedIn = true;
         clearInquiry();
-        navigate("BUS-01");
+        afterLogin();
         toast("회원가입을 완료했습니다.");
       }
     } else if (name === "auth-save-consents") {
@@ -527,6 +554,18 @@ export function createBusinessScreens(ctx) {
   }
   function handle(name, d) {
     if (handleAuth(name, d)) return true;
+    if (!member()) {
+      state().businessReturnScreen =
+        name.startsWith("inquire:") ||
+        name === "generalInquiry" ||
+        name === "submitInquiry"
+          ? "BUS-03"
+          : "BUS-01";
+      if (name.startsWith("inquire:")) state().inquiryTalent = name.slice(8);
+      navigate("BUS-LOGIN", true);
+      toast("로그인 후 이용해 주세요.");
+      return true;
+    }
     const s = state();
     if (ctx.current() === "BUS-03" && (s.inquiryOwner || "") !== owner()) {
       clearInquiry();
@@ -561,16 +600,14 @@ export function createBusinessScreens(ctx) {
       render();
       return true;
     }
-    if (
-      !["company", "contact-name", "contact-phone", "inquiry-body"].every(
-        (k) => typeof d[k] === "string" && d[k].trim(),
-      ) ||
-      !d["inquiry-consent"] ||
-      !/^0\d{8,10}$/.test(phone(d["contact-phone"])) ||
-      (d["contact-email"] &&
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d["contact-email"]))
-    ) {
-      toast("필수 정보·연락처 형식·동의를 확인해 주세요.");
+    const m = member();
+    if (!m?.company || !m.name || !/^0\d{8,10}$/.test(phone(m.phone))) {
+      toast("계정 정보를 먼저 등록해 주세요.");
+      navigate("BUS-JOIN");
+      return true;
+    }
+    if (!d["inquiry-body"]?.trim() || !d["inquiry-consent"]) {
+      toast("문의 내용과 문의 동의를 확인해 주세요.");
       return true;
     }
     const p = publicProfiles().find((p) => p.id === s.inquiryTalent);
@@ -583,12 +620,13 @@ export function createBusinessScreens(ctx) {
         id: "DEMO-" + String(s.inquiries.length + 1).padStart(3, "0"),
         talentId: p?.id || null,
         seniorId: p?.seniorId || null,
-        company: d.company.trim(),
-        contactName: d["contact-name"].trim(),
-        phone: phone(d["contact-phone"]),
-        email: d["contact-email"]?.trim() || "",
+        company: m.company,
+        contactName: m.name,
+        phone: phone(m.phone),
+        email: m.email || "",
         body: d["inquiry-body"].trim(),
-        support: !!d["support-request"],
+        kind: p ? "employment" : "support",
+        support: !p || !!d["support-request"],
         status: "신규",
         at,
         history: [{ status: "신규", at, actor: "문의 접수", note: "" }],
@@ -602,14 +640,13 @@ export function createBusinessScreens(ctx) {
   function resolvePath(path) {
     const clean = path.split("?")[0].replace(/\/$/, "") || "/business";
     for (const [id, url] of Object.entries(BUSINESS_ROUTES))
-      if (url === clean)
-        return id === "BUS-SETTINGS" && !member() ? "BUS-LOGIN" : id;
+      if (url === clean) return guard(id);
     const talent = clean.match(/^\/business\/talents\/([^/]+)$/);
     if (talent) {
       state().talent = decodeURIComponent(talent[1]);
-      return "BUS-02";
+      return guard("BUS-02");
     }
-    return "BUS-01";
+    return guard("BUS-01");
   }
   function targetPath(id) {
     return id === "BUS-02"
@@ -617,12 +654,13 @@ export function createBusinessScreens(ctx) {
       : BUSINESS_ROUTES[id] || "/business";
   }
   function shell(id, html) {
+    id = guard(id);
     if (
       ["BUS-LOGIN", "BUS-JOIN", "BUS-TERMS"].includes(id) ||
       (id === "BUS-SETTINGS" && !member())
     )
       return authFrame(id === "BUS-SETTINGS" ? "BUS-LOGIN" : id, html);
-    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인재풀", "BUS-01", "quiet")} ${go("고용 문의", "BUS-03", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
+    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인재풀", "BUS-01", "quiet")} ${action("문의", "generalInquiry", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
   }
   return {
     content,
@@ -633,5 +671,6 @@ export function createBusinessScreens(ctx) {
     publicProfiles,
     enterScreen,
     invalidateCode,
+    guard,
   };
 }

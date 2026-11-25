@@ -5,7 +5,7 @@ import { useSenior } from "./store";
 import { canAccept } from "./completion";
 import { seniorJobs } from "./jobs-data";
 import s from "./senior.module.css";
-export function Assignment() {
+export function Assignment({ embedded = false }: { embedded?: boolean }) {
   const store = useSenior(),
     [checked, setChecked] = useState(false),
     [reason, setReason] = useState(""),
@@ -68,7 +68,7 @@ export function Assignment() {
   }
   return (
     <>
-      <h1>{job.title}</h1>
+      {embedded ? <h2>{job.title}</h2> : <h1>{job.title}</h1>}
       <p className={s.eyebrow}>담당 기관이 제안한 일자리</p>
       <span className={s.badge}>
         {proposal.status === "ACCEPTED" ? "일자리 확정" : "수락 대기"}

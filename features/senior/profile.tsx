@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useRef } from "react";
 import { useSenior } from "./store";
 import { completion } from "./completion";
+import { publicProfileShared } from "../org-workspace/profile-history.mjs";
 import { ServiceTerms, PrivacyConsent } from "./policies";
 import { Field } from "./field";
 import {
@@ -37,7 +38,7 @@ export function Profile({
       </p>
     );
   const d = store.data,
-    progress = completion(d.answers, d.termsAt, d.homeState !== "incomplete"),
+    progress = completion(d, store.organizationState),
     groups = [
       basicQuestions,
       workQuestions,
@@ -180,7 +181,7 @@ export function Profile({
               </Link>
             </section>
           )}
-          {d.interviewSaved && (
+          {d.interviewSaved && progress.complete && (
             <>
               {[
                 [
@@ -239,56 +240,70 @@ export function Profile({
               )}
             </>
           )}
-          <button
-            className={s.button}
-            onClick={() => {
-              setValues(d.answers);
-              setTab(0);
-              setIndex(0);
-              setEditing(true);
-              setMessage("");
-            }}
-          >
-            정보 수정하기
-          </button>
-          <Link className={s.secondary} href="/senior/experience">
-            경력·경험 수정하기
-          </Link>
+          {progress.complete && (
+            <button
+              className={s.button}
+              onClick={() => {
+                setValues(d.answers);
+                setTab(0);
+                setIndex(0);
+                setEditing(true);
+                setMessage("");
+              }}
+            >
+              정보 수정하기
+            </button>
+          )}
+          {progress.complete && (
+            <Link className={s.secondary} href="/senior/experience">
+              경력·경험 수정하기
+            </Link>
+          )}
           <section className={s.card}>
             <h2>설정</h2>
             <details>
               <summary>민간 기업에 프로필 공개</summary>
-              <p>
-                공개할 항목을 직접 선택해 주세요. 이름·연락처·작업 수행조건·원본
-                서류·인터뷰는 공개하지 않아요.
-              </p>
-              {["경력·경험 요약", "업무 역량", "희망 근무조건"].map((field) => (
-                <label className={`${s.check} ${s.field}`} key={field}>
-                  <input
-                    type="checkbox"
-                    checked={(publicDraft ?? d.publicFields).includes(field)}
-                    onChange={(e) => {
-                      const current = publicDraft ?? d.publicFields;
-                      setPublicDraft(
-                        e.target.checked
-                          ? [...current, field]
-                          : current.filter((f) => f !== field),
-                      );
-                      setMessage("");
-                    }}
-                  />
-                  <span>{field} 공개에 동의합니다</span>
-                </label>
-              ))}
+              <p>이름·연락처는 공개하지 않아요.</p>
+              <label className={`${s.check} ${s.field}`}>
+                <input
+                  type="checkbox"
+                  checked={
+                    publicDraft !== null
+                      ? publicDraft.length > 0
+                      : publicProfileShared(d)
+                  }
+                  onChange={(e) => {
+                    setPublicDraft(
+                      e.target.checked
+                        ? ["경력·경험 요약", "업무 역량", "희망 근무조건"]
+                        : [],
+                    );
+                    setMessage("");
+                  }}
+                />
+                <span>아래 정보를 민간 기업에 공개합니다</span>
+              </label>
+              <ul>
+                <li>경력 요약</li>
+                <li>할 수 있는 일</li>
+                <li>희망 일자리·지역·시간</li>
+              </ul>
               <button
                 className={s.button}
                 onClick={() => {
-                  const selected = publicDraft ?? d.publicFields;
+                  const selected =
+                    publicDraft ??
+                    (publicProfileShared(d)
+                      ? ["경력·경험 요약", "업무 역량", "희망 근무조건"]
+                      : []);
                   if (
                     recordConsent(
                       "프로필 공개 범위",
                       selected.length ? selected.join(" · ") : "비공개",
-                      { publicFields: selected },
+                      {
+                        publicFields: selected,
+                        publicShared: selected.length > 0,
+                      },
                     )
                   ) {
                     setPublicDraft(null);
@@ -300,14 +315,30 @@ export function Profile({
               >
                 공개 설정 저장
               </button>
+              {publicProfileShared(d) && (
+                <button
+                  className={s.secondary}
+                  onClick={() => {
+                    if (
+                      recordConsent("프로필 공개 범위", "비공개", {
+                        publicShared: false,
+                        publicFields: [],
+                      })
+                    )
+                      setPublicDraft(null);
+                  }}
+                >
+                  공개 중단하기
+                </button>
+              )}
               {publicDraft !== null && (
                 <p className={s.muted}>
                   선택한 내용은 저장 버튼을 눌러야 반영돼요.
                 </p>
               )}
               <p className={s.muted}>
-                {d.publicFields.length
-                  ? "선택한 항목만 공개에 동의했어요."
+                {publicProfileShared(d)
+                  ? "아래 업무 정보를 공개하는 데 동의했어요."
                   : "현재 프로필은 비공개예요."}
               </p>
             </details>

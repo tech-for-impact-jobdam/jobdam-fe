@@ -9,6 +9,7 @@ import {
   initialQuestions,
   profileQuestions,
   storyQuestions,
+  questionVisible,
   answered,
   type Answers,
   type Answer,
@@ -72,12 +73,7 @@ export function Interview() {
       </p>
     );
   const initial = resumeAnswers(store.data.answers, store.data.draft);
-  const started =
-    store.data.interviewSaved ||
-    !!store.data.draft ||
-    Object.entries(initial).some(
-      ([code, value]) => code !== "phone" && answered(value),
-    );
+  const started = store.data.interviewSaved || !!store.data.draft;
   if (
     !pendingInterviewSteps(steps, initial, started).length &&
     store.data.draft
@@ -148,8 +144,9 @@ function InterviewForm({
   function move(next: number) {
     const direction = next > index ? 1 : -1;
     while (
-      queue[next]?.summary &&
-      !answered(answers[queue[next].question.code])
+      queue[next] &&
+      (!questionVisible(queue[next].question, answers) ||
+        (queue[next].summary && !answered(answers[queue[next].question.code])))
     )
       next += direction;
     setIndex(Math.max(0, Math.min(next, queue.length - 1)));
@@ -158,15 +155,7 @@ function InterviewForm({
     setVoiceNotice(false);
     document.getElementById("interview-title")?.focus();
   }
-  function advance(skip = false) {
-    if (!skip && q.required && !answered(answers[q.code])) {
-      setError(
-        q.type === "story"
-          ? "답변을 입력해 주세요. 경험이 없다면 ‘없음’이라고 적어 주세요."
-          : `${q.label} 항목을 입력하거나 선택해 주세요.`,
-      );
-      return;
-    }
+  function advance() {
     if (index === queue.length - 1) finish(false);
     else move(index + 1);
   }
@@ -289,13 +278,12 @@ function InterviewForm({
           )}
           {q.required ? (
             <p className={s.notice}>
-              필수 질문이에요. 직접 해보신 일을 한 가지 이상 알려주세요. 경험이
-              없다면 ‘없음’이라고 적어 주세요.
+              직접 해보신 일을 알려주세요. 나중에 답해도 괜찮아요.
             </p>
           ) : (
             <button
               className={`${s.textButton} ${s.exit}`}
-              onClick={() => advance(true)}
+              onClick={() => advance()}
             >
               다음에 답하기
             </button>

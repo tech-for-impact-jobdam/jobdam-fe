@@ -1,3 +1,5 @@
+import { createAgencyWorkspace } from "../org-workspace/workspace-engine.mjs";
+import { SENIOR_FIELDS } from "../org-workspace/profile-history.mjs";
 export type Answer = string | string[];
 export type Answers = Record<string, Answer>;
 export type Question = {
@@ -312,6 +314,23 @@ export function toggleOption(current: Answer | undefined, option: string) {
   return [...values.filter((v) => !["없음", "상관없음"].includes(v)), option];
 }
 
+const requiredKeys = new Set(
+  createAgencyWorkspace(null).requiredQuestionKeys(),
+);
+for (const q of [...initialQuestions, ...basicQuestions, ...workQuestions]) {
+  if (q.type !== "story")
+    q.required = requiredKeys.has(
+      SENIOR_FIELDS[q.code as keyof typeof SENIOR_FIELDS] || q.code,
+    );
+}
+export function questionVisible(q: Question, answers: Answers) {
+  if (
+    /^POSTURE_.*_DURATION$/.test(q.code) &&
+    answers[q.code.replace(/_DURATION$/, "")] === "아니오"
+  )
+    return false;
+  return true;
+}
 export const profileQuestions = Array.from(
   new Map(
     [
@@ -328,5 +347,7 @@ export const profileQuestions = Array.from(
   ).values(),
 );
 export function remainingQuestions(answers: Answers) {
-  return profileQuestions.filter((q) => !answered(answers[q.code]));
+  return profileQuestions.filter(
+    (q) => questionVisible(q, answers) && !answered(answers[q.code]),
+  );
 }

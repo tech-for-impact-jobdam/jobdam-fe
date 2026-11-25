@@ -9,6 +9,8 @@ import { recordSeniorChanges } from "../org-workspace/profile-history.mjs";
 export type HomeState =
   "incomplete" | "ready" | "screening" | "pending" | "confirmed";
 export type SeniorData = {
+  signedIn?: boolean;
+  publicShared?: boolean;
   profileHistory?: {
     id: string;
     key: string;
@@ -82,6 +84,13 @@ const subscribe = (cb: () => void) => {
     window.removeEventListener(event, cb);
   };
 };
+function organizationSnapshot() {
+  try {
+    return localStorage.getItem("jobdam:demo:org-workspace:v2") ?? "";
+  } catch {
+    return "";
+  }
+}
 function snapshot() {
   try {
     return localStorage.getItem(key) ?? "";
@@ -109,6 +118,18 @@ function parse(raw: string): SeniorData {
 }
 export function useSenior() {
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
+  const organizationRaw = useSyncExternalStore(
+    subscribe,
+    organizationSnapshot,
+    () => "",
+  );
+  const organizationState = useMemo(() => {
+    try {
+      return JSON.parse(organizationRaw || "null");
+    } catch {
+      return null;
+    }
+  }, [organizationRaw]);
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
@@ -127,6 +148,7 @@ export function useSenior() {
   }, [raw]);
   return {
     ...parsed,
+    organizationState,
     ready,
     save(change: Partial<SeniorData>) {
       try {
@@ -160,7 +182,7 @@ export function useSenior() {
     },
   };
 }
-// 화면 상태는 서버의 35개 필수 항목 판정을 대체하지 않는다. 준비/심사/배정은 별도 mock 시나리오에서만 설정한다.
+// 로컬 완성도는 실제 서버 판정을 대체하지 않는다. 준비/심사/배정은 별도 mock 시나리오에서만 설정한다.
 export function mockScenario(state: HomeState): Partial<SeniorData> {
   return {
     homeState: state,

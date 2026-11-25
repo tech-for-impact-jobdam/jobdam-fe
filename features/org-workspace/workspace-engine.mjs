@@ -212,8 +212,19 @@ export function createAgencyWorkspace(root, options = {}) {
       );
     return ORG_ROUTES[id] || "/org";
   }
+  function guardScreen(id) {
+    if (business) return business.guard(id);
+    if (
+      (root || options.enforceAuth) &&
+      /^ORG-(?:0[1-9]|SETTINGS)$/.test(id) &&
+      !authSession("org").signedIn
+    )
+      return "ORG-LOGIN";
+    return id;
+  }
   function navigate(id, skipCollect = false) {
     if (!entryAllows(id)) return;
+    id = guardScreen(id);
     if (!skipCollect) collect();
     enterOrgScreen(id, current);
     current = id;
@@ -4305,13 +4316,23 @@ export function createAgencyWorkspace(root, options = {}) {
       filter = state.inquiryFilter || "전체";
     const listing = list.length
       ? table(
-          ["접수번호·접수일", "기업·기관", "관심 인재", "상태", "상세"],
+          [
+            "접수번호·접수일",
+            "기업·기관",
+            "문의 유형",
+            "관심 인재",
+            "상태",
+            "상세",
+          ],
           list.map((item) => [
             esc(item.id) +
               "<br><small>" +
               esc(inquiryDate(item.at)) +
               "</small>",
             esc(item.company),
+            item.kind === "employment" || item.talentId
+              ? "고용 문의"
+              : "지원사업 문의",
             esc(item.talentId || "일반 문의"),
             inquiryBadge(item),
             action(
@@ -4351,7 +4372,13 @@ export function createAgencyWorkspace(root, options = {}) {
           row("문의 담당자", esc(q.contactName)) +
           row("회신 연락처", esc(q.phone)) +
           row("이메일", esc(q.email || "없음")) +
-          row("업무 수요", esc(q.body)) +
+          row(
+            "문의 유형",
+            q.kind === "employment" || q.talentId
+              ? "고용 문의"
+              : "지원사업 문의",
+          ) +
+          row("문의 내용", esc(q.body)) +
           row("지원사업 상담", q.support ? "요청" : "미요청") +
           row("접수일", esc(inquiryDate(q.at))) +
           (q.handledBy ? row("처리 담당자", esc(q.handledBy)) : "") +
@@ -4928,6 +4955,7 @@ export function createAgencyWorkspace(root, options = {}) {
   const missing = (text, id) => intro(text) + go("목록으로", id);
   function render() {
     if (!root) return;
+    current = guardScreen(current);
     const html = screenContent();
     if (business) root.innerHTML = business.shell(current, html);
     else if (["ORG-LOGIN", "ORG-JOIN", "ORG-TERMS"].includes(current))
@@ -5140,6 +5168,7 @@ export function createAgencyWorkspace(root, options = {}) {
     resolvePath(
       options.path || (ENTRY === "business" ? "/business" : "/org"),
     ) || "ORG-01";
+  current = guardScreen(current);
   enterOrgScreen(current, null, true);
   if (syncLocalSenior() || ENTRY === "org" || ENTRY === "business") save();
   root?.ownerDocument.defaultView?.addEventListener("storage", onStorage);
@@ -5151,7 +5180,8 @@ export function createAgencyWorkspace(root, options = {}) {
   return {
     updatePath(path) {
       collect();
-      const next = resolvePath(path);
+      const resolved = resolvePath(path);
+      const next = resolved ? guardScreen(resolved) : null;
       if (!next) {
         current = "ORG-01";
         render();
@@ -5168,6 +5198,11 @@ export function createAgencyWorkspace(root, options = {}) {
     getState: () => state,
     dispatch,
     renderToString: screenContent,
+    profileProgress: () => profileProgress(selfProfile()),
+    requiredQuestionKeys: () =>
+      PROFILE_FIELDS.filter(
+        (f) => f.required && !f.automatic && f.type !== "consent",
+      ).map((f) => f.key),
     show(id) {
       current = id;
       render();

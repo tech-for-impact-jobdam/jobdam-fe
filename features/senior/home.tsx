@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useSenior } from "./store";
 import { remainingQuestions } from "./questions";
 import { completion } from "./completion";
+import { Assignment } from "./assignment";
+import { seniorJobs } from "./jobs-data";
 import s from "./senior.module.css";
 export function Home() {
   const store = useSenior();
@@ -14,12 +16,13 @@ export function Home() {
       </p>
     );
   const d = store.data,
-    progress = completion(d.answers, d.termsAt, d.homeState !== "incomplete"),
+    progress = completion(d, store.organizationState),
     state =
       d.homeState === "incomplete" && progress.percent === 100
         ? "ready"
         : d.homeState;
   const name = d.answers.name;
+  const job = seniorJobs.find((j) => j.id === d.proposal?.jobId);
   return (
     <>
       <h1>{name ? `${name}님, 안녕하세요.` : "나의 JOB담"}</h1>
@@ -54,9 +57,6 @@ export function Home() {
               }
             >
               프로필 완성하러 가기
-            </Link>
-            <Link className={s.secondary} href="/senior/profile?edit=1">
-              작성한 답변 수정하기
             </Link>
           </section>
         </>
@@ -104,20 +104,25 @@ export function Home() {
             일자리 살펴보기
           </Link>
         </section>
+      ) : state === "pending" ? (
+        <Assignment embedded />
       ) : (
         <section className={`${s.card} ${s.highlight}`}>
-          <span className={s.badge}>
-            {state === "pending" ? "수락 대기" : "일자리 확정"}
-          </span>
-          <h2>
-            {state === "pending"
-              ? "배정 제안이 도착했어요."
-              : "일자리가 확정되었어요."}
-          </h2>
-          <p>지역관리도우미</p>
-          <p>대전 중구 · 월·수·금 오전</p>
+          <p className={s.eligible}>일자리 확정</p>
+          <h2>일자리가 확정됐어요</h2>
+          <h3>{job?.title || "확정한 일자리"}</h3>
+          {job && (
+            <dl>
+              <dt>장소</dt>
+              <dd>{job.region}</dd>
+              <dt>요일·시간</dt>
+              <dd>{job.schedule}</dd>
+              <dt>하는 일</dt>
+              <dd>{job.tasks.join(" · ")}</dd>
+            </dl>
+          )}
           <Link className={s.button} href="/senior/assignment">
-            {state === "pending" ? "배정 제안 확인하기" : "확정한 일자리 보기"}
+            일자리 자세히 보기
           </Link>
         </section>
       )}
