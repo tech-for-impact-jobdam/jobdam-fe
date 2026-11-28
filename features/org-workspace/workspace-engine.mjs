@@ -1,14 +1,10 @@
-import {
-  auditProfiles,
-  profileSnapshot,
-  SENIOR_STORAGE_KEY,
-  syncCommittedSenior,
-} from "./profile-history.mjs";
+import { SENIOR_STORAGE_KEY, syncCommittedSenior } from "./profile-history.mjs";
 import {
   createBusinessScreens,
   BUSINESS_TITLES,
 } from "../business/screens.mjs";
 
+let agencyDatasetCache;
 export const ORG_STORAGE_KEY = "jobdam:demo:org-workspace:v2";
 export const ORG_ROUTES = {
   "ORG-LOGIN": "/org/login",
@@ -24,9 +20,1092 @@ export const ORG_ROUTES = {
 };
 // The React host owns routing and lifetime. All queries/listeners stay inside its root.
 export function createAgencyWorkspace(root, options = {}) {
+  const JOB_TYPES = ["유형1", "유형2", "유형3"];
+  function migrateWorkflowState(data) {
+    const accounts = Object.values(data.seniorAccounts || {});
+    for (const p of [
+      ...Object.values(data.profiles || {}),
+      ...accounts.map((a) => a.profile).filter(Boolean),
+    ]) {
+      p.history = (p.history || []).filter(
+        (h) => fieldByKey(h.key)?.type === "consent",
+      );
+      if (p.agency) delete p.agency.tieRank;
+    }
+    for (const p of [
+      ...(data.proposals || []),
+      ...accounts.flatMap((a) => a.proposals || []),
+    ]) {
+      if (!p.responseNote && p.status !== "수락 대기")
+        p.responseNote =
+          p.history?.filter((h) => h.status === p.status).at(-1)?.note || "";
+      delete p.history;
+      delete p.matchingRun;
+    }
+    if (data.orgTab === "배정 이력") data.orgTab = "업무 프로필";
+    if (data.drafts?.["ORG-03"]) delete data.drafts["ORG-03"]["tie-rank"];
+    const f = data.matchingFlow;
+    if (f) {
+      for (const key of ["runs", "changes", "infoHistory", "decisions"])
+        delete f[key];
+      // Old mixed-type plans must be split before any new calculation or offer.
+      if (f.version !== 4) {
+        data.matchingByType = {};
+        if (f.stage === "offered")
+          for (const type of JOB_TYPES) {
+            const proposalIds = (f.proposalIds || []).filter((id) => {
+              const proposal = (data.proposals || []).find((p) => p.id === id);
+              return (
+                (proposal?.jobSnapshot?.type ||
+                  data.jobs.find((j) => j.id === proposal?.jobId)?.type) ===
+                type
+              );
+            });
+            if (proposalIds.length)
+              data.matchingByType[type] = {
+                flow: {
+                  ...newMatchingFlow(type),
+                  stage: "offered",
+                  round: f.round,
+                  deadline: f.deadline,
+                  proposalIds,
+                },
+                results: [],
+                selection: [],
+                draft: {},
+              };
+          }
+        const first = data.matchingByType[JOB_TYPES[0]];
+        data.matchingFlow = first ? clone(first.flow) : newMatchingFlow();
+        data.matchResults = [];
+        data.matchSelection = [];
+        data.drafts["ORG-07"] = {};
+        data.match = data.matchingFlow.stage === "setup" ? "setup" : "result";
+        delete data.selectedMatchJob;
+      }
+      const current = data.matchingFlow;
+      current.version = 4;
+      delete current.holds;
+      // Individual confirmations do not count as acknowledgement of the whole plan.
+      current.planConfirmed = current.planConfirmed === true;
+      if (current.stage === "approved" && !current.planConfirmed)
+        current.stage = "result";
+    }
+  }
+  function migrateAgencyReviewState(data) {
+    // Keep saved answers, official selection and uploads when retiring staff review.
+    const profiles = [
+      ...Object.values(data.profiles || {}),
+      ...Object.values(data.seniorAccounts || {})
+        .map((account) => account.profile)
+        .filter(Boolean),
+    ];
+    for (const p of profiles) {
+      p.agency ||= newProfile(p.id).agency;
+      for (const key of ["status", "note", "reviewer", "at"])
+        delete p.agency[key];
+      for (const meta of Object.values(p.meta || {}))
+        for (const key of ["orgStatus", "reviewedBy", "reviewedAt"])
+          delete meta[key];
+      p.history = (p.history || []).filter(
+        (entry) => entry.key !== "기관 확인",
+      );
+      for (const doc of p.documents || [])
+        doc.status = doc.name ? "제출" : "미제출";
+    }
+    if (data.orgTab === "증빙·검증") data.orgTab = "제출서류·출처";
+    if (data.drafts?.["ORG-02"]) delete data.drafts["ORG-02"].verification;
+    for (const key of Object.keys(data.drafts?.["ORG-03"] || {}))
+      if (
+        ["org-verification", "review-note"].includes(key) ||
+        key.startsWith("doc-")
+      )
+        delete data.drafts["ORG-03"][key];
+    if (data.drafts?.["ORG-08"])
+      delete data.drafts["ORG-08"]["condition-checked"];
+    const matches = [
+      ...(data.matchResults || []),
+      ...Object.values(data.seniorAccounts || {}).flatMap(
+        (account) => account.matches || [],
+      ),
+    ];
+    for (const result of matches) delete result.reviewed;
+  }
+  const CONVERSATION_KEYS = ["role", "story", "tasks"];
+  const AGENCY_DATASET_VERSION = "20261127-1000-750";
+  const AGENCY_DATASET_COUNTS = [400, 400, 200];
+  const AGENCY_DATASET_CAPACITIES = [300, 300, 150];
+  function agencyDataset() {
+    if (agencyDatasetCache) return agencyDatasetCache;
+    const profiles = {},
+      jobs = [],
+      pattern = [0, 1, 2, 0, 1],
+      perType = [0, 0, 0],
+      templates = initialState().jobs.slice(0, 3);
+    for (
+      let i = 0;
+      i < AGENCY_DATASET_COUNTS.reduce((sum, n) => sum + n, 0);
+      i++
+    ) {
+      const typeIndex = pattern[i % pattern.length],
+        ordinal = perType[typeIndex]++,
+        id = "S-" + (101 + i);
+      const name =
+        ["박정호", "이순자", "정순희"][i] ||
+        "가상 시니어 " + String(i + 1).padStart(4, "0");
+      const p = seedProfile(id, name);
+      p.participationType = JOB_TYPES[typeIndex];
+      p.agency.selectionScore = 90 - (ordinal % 5) * 5;
+      if (ordinal >= AGENCY_DATASET_COUNTS[typeIndex] * 0.92)
+        p.values.days = ["화", "목"];
+      profiles[id] = p;
+    }
+    for (
+      let i = 0;
+      i < AGENCY_DATASET_CAPACITIES.reduce((sum, n) => sum + n, 0) / 30;
+      i++
+    ) {
+      const typeIndex = pattern[i % pattern.length],
+        template = templates[typeIndex];
+      jobs.push({
+        ...clone(template),
+        id: "J-" + String(i + 1).padStart(2, "0"),
+        title: template.title + " · " + (i + 1) + "권역",
+        type: JOB_TYPES[typeIndex],
+        capacity: 30,
+        occupied: 0,
+      });
+    }
+    agencyDatasetCache = {
+      profiles,
+      jobs,
+      serializedProfiles: Object.fromEntries(
+        Object.entries(profiles).map(([id, p]) => [id, JSON.stringify(p)]),
+      ),
+    };
+    return agencyDatasetCache;
+  }
+  function applyAgencyDataset(data) {
+    const sample = agencyDataset();
+    data.profiles = {
+      ...clone(sample.profiles),
+      [SELF_ID]: data.profiles?.[SELF_ID] || newProfile(SELF_ID),
+    };
+    data.jobs = clone(sample.jobs);
+    data.agencyDatasetVersion = AGENCY_DATASET_VERSION;
+    data.proposals = (data.proposals || []).filter(
+      (p) => p.seniorId === SELF_ID,
+    );
+    data.selectedSenior = "S-101";
+    data.selectedJob = "J-01";
+    data.match = "setup";
+    data.matchSelection = [];
+    data.matchResults = [];
+    data.matchingFlow = newMatchingFlow();
+    data.matchingByType = {};
+    delete data.selectedMatchJob;
+    data.drafts ||= {};
+    for (const id of ["ORG-02", "ORG-04", "ORG-05", "ORG-07", "ORG-08"])
+      delete data.drafts[id];
+    return data;
+  }
+  function restoreAgencyDataset(data) {
+    if (data.agencyDatasetVersion !== AGENCY_DATASET_VERSION)
+      return applyAgencyDataset(data);
+    if (data.agencyPackedProfiles) {
+      data.profiles = { ...clone(agencyDataset().profiles), ...data.profiles };
+      for (const id of data.agencyPackedProfiles.removed || [])
+        delete data.profiles[id];
+      if (data.agencyPackedProfiles.order)
+        data.profiles = Object.fromEntries(
+          data.agencyPackedProfiles.order
+            .filter((id) => data.profiles[id])
+            .map((id) => [id, data.profiles[id]]),
+        );
+      delete data.agencyPackedProfiles;
+    }
+    return data;
+  }
+  function serializedState(data) {
+    if (data.agencyDatasetVersion !== AGENCY_DATASET_VERSION)
+      return JSON.stringify(data);
+    // Store edits to generated profiles instead of 1,000 repeated sample records.
+    const sample = agencyDataset(),
+      profiles = Object.fromEntries(
+        Object.entries(data.profiles).filter(
+          ([id, p]) => sample.serializedProfiles[id] !== JSON.stringify(p),
+        ),
+      );
+    const packFlow = (flow, results) => {
+      if (!flow) return flow;
+      const packed = { ...flow };
+      if (flow.candidates?.length) {
+        packed.candidates = [];
+        packed.candidatesOmitted = true;
+      }
+      if (Object.hasOwn(flow, "resultFingerprint")) {
+        packed.resultFingerprintMatches =
+          flow.resultFingerprint === JSON.stringify(results);
+        delete packed.resultFingerprint;
+      }
+      return packed;
+    };
+    const matchingByType = Object.fromEntries(
+      Object.entries(data.matchingByType || {})
+        .filter(([type]) => type !== data.matchingFlow?.type)
+        .map(([type, entry]) => [
+          type,
+          { ...entry, flow: packFlow(entry.flow, entry.results) },
+        ]),
+    );
+    return JSON.stringify({
+      ...data,
+      profiles,
+      matchingFlow: packFlow(data.matchingFlow, data.matchResults),
+      matchingByType,
+      agencyPackedProfiles: {
+        removed: Object.keys(sample.profiles).filter(
+          (id) => !data.profiles[id],
+        ),
+        order: Object.keys(data.profiles),
+      },
+    });
+  }
+  function profileRegistrationComplete(p) {
+    return !!p?.initialSaved && personalProgress(p).complete;
+  }
+  function mockParticipationType(id) {
+    return JOB_TYPES[
+      Array.from(String(id)).reduce(
+        (sum, char) => sum + char.codePointAt(0),
+        0,
+      ) % JOB_TYPES.length
+    ];
+  }
+  function participationType(p) {
+    return profileRegistrationComplete(p)
+      ? JOB_TYPES.includes(p.participationType)
+        ? p.participationType
+        : mockParticipationType(p.id)
+      : "";
+  }
+  function participationTypeLabel(p) {
+    return participationType(p) || "-";
+  }
+  function syncMockParticipationTypes(data) {
+    for (const p of [
+      ...Object.values(data.profiles || {}),
+      ...Object.values(data.seniorAccounts || {})
+        .map((a) => a.profile)
+        .filter(Boolean),
+    ]) {
+      if (profileRegistrationComplete(p))
+        p.participationType = participationType(p);
+    }
+  }
+  function newMatchingFlow(type = JOB_TYPES[0]) {
+    return {
+      version: 4,
+      type,
+      round: 1,
+      stage: "setup",
+      ids: [],
+      jobIds: [],
+      candidates: [],
+      exclusions: [],
+      planConfirmed: false,
+      deadline: "",
+      fingerprint: "",
+      proposalIds: [],
+    };
+  }
+  function matchingType() {
+    return matchingFlow().type;
+  }
+  function matchingJobs() {
+    return selectedJobs().filter((j) => j.type === matchingType());
+  }
+  function matchingProfiles() {
+    return visibleProfiles().filter(
+      (p) => participationType(p) === matchingType(),
+    );
+  }
+  function switchMatchingType(type, draft = state.drafts["ORG-07"] || {}) {
+    if (!JOB_TYPES.includes(type) || type === matchingType()) return;
+    state.matchingByType ||= {};
+    state.matchingByType[matchingType()] = clone({
+      flow: matchingFlow(),
+      results: state.matchResults,
+      selection: state.matchSelection,
+      draft,
+    });
+    const next = state.matchingByType[type];
+    state.matchingFlow = next ? clone(next.flow) : newMatchingFlow(type);
+    state.matchResults = next ? clone(next.results) : [];
+    state.matchSelection = next ? clone(next.selection) : [];
+    state.drafts["ORG-07"] = next ? clone(next.draft) : {};
+    state.drafts["ORG-08"] = {};
+    state.match = state.matchingFlow.stage === "setup" ? "setup" : "result";
+    delete state.selectedMatchJob;
+  }
+  function matchingRequiredProfile(p) {
+    // Optional answers and their review metadata are outside the matching input.
+    return {
+      ...p,
+      values: Object.fromEntries(
+        PROFILE_FIELDS.filter((f) => fieldRequired(f, p)).map((f) => [
+          f.key,
+          p.values[f.key],
+        ]),
+      ),
+    };
+  }
+  function matchingProfileComplete(p) {
+    return !!p && profileProgress(matchingRequiredProfile(p)).complete;
+  }
+  function matchingProfileExclusion(p) {
+    if (!p) return "시니어 정보 없음";
+    if (!matchingProfileComplete(p)) return "필수정보 미완성";
+    if (!participationType(p)) return "참여 가능 유형 미지정";
+    if (p.agency.eligibility !== "충족" || p.agency.selection !== "선발")
+      return "참여 자격·선발 조건 미충족";
+    if (p.agency.matchPaused) return "배정 보류";
+    return "";
+  }
+  function matchingSeniorSelectable(p) {
+    return (
+      !matchingProfileExclusion(p) &&
+      participationType(p) === matchingType() &&
+      !activeProposal(p.id)
+    );
+  }
+  function matchingPlanConfirmed() {
+    return matchingFlow().planConfirmed === true && !matchingIsStale();
+  }
+  function confirmMatchingPlan() {
+    const f = matchingFlow();
+    if (f.stage !== "result")
+      return "가배정 결과에서 전체 배치안을 확인해 주세요.";
+    const error = matchingReady();
+    if (error) return error;
+    f.planConfirmed = true;
+    return "";
+  }
+  function matchingSetupSelection(d = state.drafts["ORG-07"] || {}) {
+    const profiles = matchingProfiles(),
+      eligible = profiles.filter(matchingSeniorSelectable);
+    const ids = eligible
+      .filter((p) =>
+        Object.hasOwn(d, "match-senior-" + p.id)
+          ? !!d["match-senior-" + p.id]
+          : !state.matchSelection.length || state.matchSelection.includes(p.id),
+      )
+      .map((p) => p.id);
+    const jobs = matchingJobs().filter((j) =>
+      Object.hasOwn(d, "match-job-" + j.id) ? !!d["match-job-" + j.id] : true,
+    );
+    return {
+      profiles,
+      eligible,
+      ids,
+      jobs,
+      capacity: jobs.reduce((n, j) => n + remaining(j), 0),
+    };
+  }
+  function captureMatchingSetup(d) {
+    delete d["match-pick-filter"];
+    // Store the full selection before collecting the currently visible page.
+    const selection = matchingSetupSelection(d),
+      ids = new Set(selection.ids);
+    for (const p of selection.eligible)
+      if (!Object.hasOwn(d, "match-senior-" + p.id))
+        d["match-senior-" + p.id] = ids.has(p.id);
+    for (const j of matchingJobs())
+      if (!Object.hasOwn(d, "match-job-" + j.id)) d["match-job-" + j.id] = true;
+    return d;
+  }
+  function matchingSetupPage(d = state.drafts["ORG-07"] || {}) {
+    const selection = matchingSetupSelection(d),
+      query = (d["match-pick-query"] || "").trim().toLocaleLowerCase();
+    const rows = selection.profiles.filter(
+      (p) =>
+        !query ||
+        [p.id, p.values.name].some((value) =>
+          value.toLocaleLowerCase().includes(query),
+        ),
+    );
+    return { ...matchPage(rows, d["match-pick-page"]), selection, query };
+  }
+  function matchingSetupJobsPage(d = state.drafts["ORG-07"] || {}) {
+    const available = matchingJobs(),
+      query = (d["match-work-query"] || "").trim().toLocaleLowerCase();
+    const rows = available.filter(
+      (j) =>
+        !query ||
+        [j.id, j.title].some((value) =>
+          value.toLocaleLowerCase().includes(query),
+        ),
+    );
+    return { ...matchPage(rows, d["match-work-page"]), available };
+  }
+  function matchingSetupScreen() {
+    const d = state.drafts["ORG-07"] || {},
+      page = matchingSetupPage(d),
+      selection = page.selection,
+      ids = new Set(selection.ids);
+    const availableCapacity = matchingJobs().reduce(
+      (sum, job) => sum + remaining(job),
+      0,
+    );
+    const stats = matchStats([
+      ["선택 가능 시니어", selection.eligible.length + "명"],
+      ["선택 가능 일자리 정원", availableCapacity + "명"],
+    ]);
+    const people = page.items
+      .map((p) =>
+        matchingSeniorSelectable(p)
+          ? check(
+              esc(p.values.name) +
+                " <small>" +
+                esc(p.id) +
+                " · 선발 " +
+                (selectionScore(p) ?? "미등록") +
+                "점</small>",
+              "match-senior-" + p.id,
+              ids.has(p.id),
+            )
+          : row(
+              esc(p.values.name),
+              badge(
+                activeProposal(p.id)
+                  ? assignmentStatus(p.id)
+                  : matchingProfileExclusion(p),
+              ),
+            ),
+      )
+      .join("");
+    const filters =
+      '<div class="match-detail-filters">' +
+      field(
+        "이름·인력 번호 검색",
+        "match-pick-query",
+        d["match-pick-query"] || "",
+        "search",
+      ) +
+      actions(
+        action("조회", "filterMatchSetup"),
+        action("검색 초기화", "resetMatchSetupFilters"),
+      ) +
+      "</div>";
+    const selectAll = `<button type="button" class="button" data-action="selectAllMatchSeniors"${selection.eligible.length ? "" : " disabled"}>전체선택</button>`;
+    const clearAll = `<button type="button" class="button" data-action="clearAllMatchSeniors"${ids.size ? "" : " disabled"}>전체해제</button>`;
+    const peopleBox =
+      '<section class="box" id="match-setup-people" tabindex="-1"><h3>대상 시니어</h3>' +
+      filters +
+      '<div class="match-pick-list">' +
+      (people || notice("조건에 맞는 인력이 없습니다.")) +
+      "</div>" +
+      matchPager(page, "matchSetupPage") +
+      actions(
+        selectAll,
+        clearAll,
+        '<span class="pill match-selection-count" role="status">' +
+          ids.size +
+          "명 선택됨</span>",
+      ) +
+      '<p class="muted match-pick-help">전체선택·전체해제: 검색과 관계없이 전체 ' +
+      selection.eligible.length +
+      "명</p></section>";
+    const jobPage = matchingSetupJobsPage(d),
+      jobIds = new Set(selection.jobs.map((j) => j.id));
+    const jobFilters =
+      '<div class="match-detail-filters">' +
+      field(
+        "일자리명·번호 검색",
+        "match-work-query",
+        d["match-work-query"] || "",
+        "search",
+      ) +
+      actions(
+        action("조회", "filterMatchSetupJobs"),
+        action("검색 초기화", "resetMatchSetupJobFilters"),
+      ) +
+      "</div>";
+    const jobRows = jobPage.items
+      .map((j) =>
+        check(
+          esc(j.title) +
+            " <small>" +
+            esc(j.id) +
+            " · 잔여 정원 " +
+            remaining(j) +
+            "명</small>",
+          "match-job-" + j.id,
+          jobIds.has(j.id),
+        ),
+      )
+      .join("");
+    const selectJobs = `<button type="button" class="button" data-action="selectAllMatchJobs"${jobPage.available.length ? "" : " disabled"}>전체선택</button>`;
+    const clearJobs = `<button type="button" class="button" data-action="clearAllMatchJobs"${jobIds.size ? "" : " disabled"}>전체해제</button>`;
+    const jobsBox =
+      '<section class="box" id="match-setup-jobs" tabindex="-1"><h3>잔여 정원이 있는 일자리</h3>' +
+      jobFilters +
+      '<div class="match-pick-list">' +
+      (jobRows ||
+        notice(
+          jobPage.available.length
+            ? "조건에 맞는 일자리가 없습니다."
+            : "잔여 정원이 없습니다.",
+        )) +
+      "</div>" +
+      matchPager(jobPage, "matchSetupJobPage", "곳") +
+      actions(
+        selectJobs,
+        clearJobs,
+        '<span class="pill match-selection-count" role="status">' +
+          jobIds.size +
+          "개 선택됨</span>",
+      ) +
+      '<p class="muted match-pick-help">전체선택·전체해제: 검색과 관계없이 전체 ' +
+      jobPage.available.length +
+      "곳</p></section>";
+    return (
+      stats +
+      '<div class="match-setup-grid">' +
+      peopleBox +
+      jobsBox +
+      "</div>" +
+      actions(
+        action("필수조건 검사", "runMatch", "primary"),
+        go("선발 정보 관리", "ORG-02"),
+      )
+    );
+  }
+  const MATCH_REASON_GROUPS = [
+    { id: "capacity", label: "정원·우선순위" },
+    { id: "conditions", label: "배치조건 불일치" },
+    { id: "protected", label: "기존 배정 유지" },
+    { id: "selection", label: "선발정보 확인 필요" },
+    { id: "no-candidates", label: "후보 일자리 없음" },
+  ];
+  function matchingOverview() {
+    const f = matchingFlow(),
+      options = new Map(),
+      pairCounts = { FEASIBLE: 0, INFEASIBLE: 0 };
+    for (const c of f.candidates) {
+      if (!options.has(c.seniorId)) options.set(c.seniorId, []);
+      options.get(c.seniorId).push(c);
+      pairCounts[c.status]++;
+    }
+    const groups = MATCH_REASON_GROUPS.map((g) => ({ ...g, count: 0 })),
+      reasonBySenior = new Map(),
+      jobCounts = new Map();
+    let assigned = 0;
+    for (const r of state.matchResults) {
+      if (r.jobId) {
+        assigned++;
+        jobCounts.set(r.jobId, (jobCounts.get(r.jobId) || 0) + 1);
+        continue;
+      }
+      const p = state.profiles[r.seniorId],
+        candidates = options.get(r.seniorId) || [];
+      const reason = activeProposal(r.seniorId)
+        ? "protected"
+        : !p || selectionScore(p) === null
+          ? "selection"
+          : candidates.some((c) => c.status === "FEASIBLE")
+            ? "capacity"
+            : candidates.length
+              ? "conditions"
+              : "no-candidates";
+      reasonBySenior.set(r.seniorId, reason);
+      groups.find((g) => g.id === reason).count++;
+    }
+    const jobs = f.jobIds
+      .map((id) => state.jobs.find((j) => j.id === id))
+      .filter(Boolean)
+      .map((job) => ({
+        job,
+        assigned: jobCounts.get(job.id) || 0,
+        available: Math.max(0, remaining(job)),
+      }));
+    return {
+      total: state.matchResults.length,
+      assigned,
+      unassigned: state.matchResults.length - assigned,
+      groups,
+      reasonBySenior,
+      jobs,
+      pairCounts,
+      spare: jobs.reduce(
+        (n, j) => n + Math.max(0, j.available - j.assigned),
+        0,
+      ),
+    };
+  }
+  const ORG_LIST_PAGE_SIZE = 10;
+  function matchPage(items, value, size = ORG_LIST_PAGE_SIZE) {
+    const pages = Math.max(1, Math.ceil(items.length / size)),
+      page = Math.min(pages, Math.max(1, Math.floor(Number(value) || 1)));
+    return {
+      items: items.slice((page - 1) * size, page * size),
+      page,
+      pages,
+      total: items.length,
+      start: items.length ? (page - 1) * size + 1 : 0,
+      end: Math.min(page * size, items.length),
+    };
+  }
+  function matchPager(
+    page,
+    actionName,
+    unit = "명",
+    label = unit === "명"
+      ? "대상 명단"
+      : unit === "곳"
+        ? "일자리 현황"
+        : "후보 조합",
+  ) {
+    return `<nav class="match-pagination" aria-label="${esc(label)} 페이지"><span role="status">${page.total}${unit} 중 ${page.start}–${page.end}${unit}</span><div><button type="button" class="button" data-action="${actionName}:${page.page - 1}"${page.page === 1 ? " disabled" : ""}>이전</button><span>${page.page} / ${page.pages} 페이지</span><button type="button" class="button" data-action="${actionName}:${page.page + 1}"${page.page === page.pages ? " disabled" : ""}>다음</button></div></nav>`;
+  }
+  function matchSelect(label, name, options, value) {
+    return `<label class="field">${label}<select name="${name}">${options.map(([id, text]) => `<option value="${esc(id)}"${id === value ? " selected" : ""}>${esc(text)}</option>`).join("")}</select></label>`;
+  }
+  const MATCH_PEOPLE_LABELS = {
+    feasible: "배치 가능 인원",
+    infeasible: "배치 불가 인원",
+  };
+  function matchingPeopleGroups() {
+    const f = matchingFlow(),
+      bySenior = new Map(),
+      jobs = new Set(f.jobIds);
+    for (const c of f.candidates) {
+      if (!jobs.has(c.jobId)) continue;
+      if (!bySenior.has(c.seniorId)) bySenior.set(c.seniorId, new Map());
+      bySenior.get(c.seniorId).set(c.jobId, c);
+    }
+    const groups = { feasible: [], infeasible: [] };
+    for (const seniorId of new Set(f.ids)) {
+      const candidates = [...(bySenior.get(seniorId)?.values() || [])],
+        feasible = candidates.filter((c) => c.status === "FEASIBLE");
+      if (feasible.length)
+        groups.feasible.push({ seniorId, candidates: feasible, reasons: [] });
+      else
+        groups.infeasible.push({
+          seniorId,
+          candidates,
+          reasons: [...new Set(candidates.flatMap((c) => c.blocked || []))],
+        });
+    }
+    return groups;
+  }
+  function matchingPeoplePage(
+    kind,
+    d = state.drafts["ORG-07"] || {},
+    groups = matchingPeopleGroups(),
+  ) {
+    const prefix = "match-people-" + kind + "-",
+      query = (d[prefix + "query"] || "").trim().toLocaleLowerCase(),
+      all = groups[kind] || [];
+    const rows = all.filter(
+      (r) =>
+        !query ||
+        [r.seniorId, state.profiles[r.seniorId]?.values.name].some((value) =>
+          String(value || "")
+            .toLocaleLowerCase()
+            .includes(query),
+        ),
+    );
+    return { ...matchPage(rows, d[prefix + "page"]), allCount: all.length };
+  }
+  function matchingPeopleList(kind, groups) {
+    const d = state.drafts["ORG-07"] || {},
+      prefix = "match-people-" + kind + "-",
+      page = matchingPeoplePage(kind, d, groups),
+      possible = kind === "feasible";
+    const expanded = new Set(
+      Array.isArray(d[prefix + "open"]) ? d[prefix + "open"] : [],
+    );
+    const rows = page.items
+      .map((person) => {
+        const id = person.seniorId,
+          name = state.profiles[id]?.values.name || id,
+          open = expanded.has(id),
+          detailId = "match-person-" + kind + "-" + id;
+        const reasons =
+          person.reasons.slice(0, 2).join(" · ") +
+          (person.reasons.length > 2
+            ? " 외 " + (person.reasons.length - 2) + "개 사유"
+            : "");
+        const summary = possible
+          ? person.candidates.length + "곳"
+          : esc(reasons || "배치 가능한 일자리 없음");
+        const toggle = `<button type="button" class="button match-person-toggle" id="match-person-toggle-${kind}-${esc(id)}" data-action="toggleMatchPerson:${kind}:${esc(encodeURIComponent(id))}" aria-expanded="${open}" aria-controls="${esc(detailId)}" aria-label="${esc(name)} ${possible ? "배치 가능한 일자리" : "일자리별 불가 사유"} ${open ? "접기" : "보기"}">${open ? "접기" : possible ? "일자리 보기" : "사유 상세"}</button>`;
+        const candidates = matchPage(
+          person.candidates,
+          d[prefix + "jobs-page-" + id],
+        );
+        const detail = open
+          ? table(
+              possible
+                ? ["배치 가능한 일자리", "적합도 (예시)", "상세"]
+                : ["검토한 일자리", "배치 불가 사유", "상세"],
+              candidates.items.map((c) => [
+                esc(matchJobName(c.jobId)),
+                possible
+                  ? c.score == null
+                    ? "미평가"
+                    : c.score + " / 100"
+                  : esc((c.blocked || []).join(" · ")),
+                action("조건·추천 상세", "candidate:" + id + ":" + c.jobId),
+              ]),
+            ) +
+            (candidates.pages > 1
+              ? matchPager(
+                  candidates,
+                  "matchPersonJobsPage:" +
+                    kind +
+                    ":" +
+                    esc(encodeURIComponent(id)),
+                  "곳",
+                  name + " 후보 일자리",
+                )
+              : "")
+          : "";
+        return `<tr class="match-person-row"><td><strong>${esc(name)}</strong><br><small>${esc(id)}</small></td><td>${summary}</td><td>${toggle}</td></tr><tr class="match-person-detail" id="${esc(detailId)}"${open ? "" : " hidden"}><td colspan="3">${detail}</td></tr>`;
+      })
+      .join("");
+    const filters =
+      '<div class="match-detail-filters">' +
+      field(
+        "이름·인력 번호 검색",
+        prefix + "query",
+        d[prefix + "query"] || "",
+        "search",
+      ) +
+      actions(
+        action("조회", "filterMatchPeople:" + kind),
+        action("검색 초기화", "resetMatchPeople:" + kind),
+      ) +
+      "</div>";
+    const list = rows
+      ? '<div class="table-wrap"><table class="match-people-table" aria-label="' +
+        MATCH_PEOPLE_LABELS[kind] +
+        ' 명단"><thead><tr><th>시니어</th><th>' +
+        (possible ? "배치 가능한 일자리" : "배치 불가 사유") +
+        "</th><th>상세</th></tr></thead><tbody>" +
+        rows +
+        "</tbody></table></div>"
+      : notice(
+          page.allCount
+            ? "검색 결과가 없습니다."
+            : MATCH_PEOPLE_LABELS[kind] + "이 없습니다.",
+        );
+    return (
+      '<section class="box match-roster" id="match-people-' +
+      kind +
+      '" tabindex="-1"><div class="match-section-head"><h3>' +
+      MATCH_PEOPLE_LABELS[kind] +
+      " 명단</h3>" +
+      badge("전체 " + page.allCount + "명") +
+      "</div>" +
+      filters +
+      list +
+      matchPager(page, "matchPeoplePage:" + kind) +
+      "</section>"
+    );
+  }
+  function matchingDetailData(overview, d = state.drafts["ORG-07"] || {}) {
+    const resultBySenior = new Map(
+      state.matchResults.map((r) => [r.seniorId, r]),
+    );
+    const mode = d["match-view"] === "candidates" ? "candidates" : "results",
+      group = d["match-group"] || "all",
+      job = d["match-job-filter"] || "all",
+      query = (d["match-query"] || "").trim().toLocaleLowerCase();
+    const matchesPerson = (id) => {
+      const p = state.profiles[id],
+        r = resultBySenior.get(id);
+      return (
+        (!query ||
+          [p?.values.name, id].some((v) =>
+            String(v || "")
+              .toLocaleLowerCase()
+              .includes(query),
+          )) &&
+        (group === "all" ||
+          (group === "assigned"
+            ? !!r?.jobId
+            : group === "unassigned"
+              ? !r?.jobId
+              : overview.reasonBySenior.get(id) === group))
+      );
+    };
+    const people = new Set(matchingFlow().ids.filter(matchesPerson));
+    const rows = (
+      mode === "candidates" ? matchingFlow().candidates : state.matchResults
+    ).filter(
+      (r) =>
+        people.has(r.seniorId) &&
+        (job === "all" || r.jobId === job) &&
+        (mode !== "candidates" ||
+          !d["match-condition"] ||
+          d["match-condition"] === "all" ||
+          r.status === d["match-condition"]),
+    );
+    return { ...matchPage(rows, d["match-page"]), mode, group, job, query };
+  }
+  function matchingDetails(overview) {
+    const d = state.drafts["ORG-07"] || {},
+      page = matchingDetailData(overview, d),
+      open = Object.hasOwn(d, "match-detail-open")
+        ? d["match-detail-open"]
+        : false;
+    const header =
+      '<div class="match-section-head"><h3>대상별 결과·후보 조합</h3>' +
+      action(open ? "명단 접기" : "명단 펼치기", "toggleMatchDetails") +
+      "</div>";
+    if (!open)
+      return (
+        '<section class="box match-roster" id="match-roster" tabindex="-1">' +
+        header +
+        "</section>"
+      );
+    const groups = [
+      ["all", "전체 대상"],
+      ["assigned", "가배정"],
+      ["unassigned", "미배정 전체"],
+      ...overview.groups.filter((g) => g.count).map((g) => [g.id, g.label]),
+    ];
+    const filters =
+      '<div class="match-detail-filters">' +
+      field(
+        "이름·인력 번호 검색",
+        "match-query",
+        d["match-query"] || "",
+        "search",
+      ) +
+      matchSelect("대상 구분", "match-group", groups, page.group) +
+      matchSelect(
+        "일자리",
+        "match-job-filter",
+        [
+          ["all", "전체 일자리"],
+          ...overview.jobs.map((j) => [j.job.id, j.job.title]),
+        ],
+        page.job,
+      ) +
+      (page.mode === "candidates"
+        ? matchSelect(
+            "필수조건 판정",
+            "match-condition",
+            [["all", "전체 판정"], ...Object.entries(MATCH_LABELS)],
+            d["match-condition"] || "all",
+          )
+        : "") +
+      actions(
+        action("조회", "filterMatchDetails", "primary"),
+        action("필터 초기화", "resetMatchFilters"),
+      ) +
+      "</div>";
+    const tabs = `<div class="match-view-tabs" role="group" aria-label="상세 보기 방식">${[
+      ["results", "배정 결과"],
+      ["candidates", "후보 조합"],
+    ]
+      .map(
+        ([id, label]) =>
+          `<button type="button" class="button${page.mode === id ? " primary" : ""}" data-action="matchView:${id}" aria-pressed="${page.mode === id}">${label}</button>`,
+      )
+      .join("")}</div>`;
+    const rows =
+      page.mode === "candidates"
+        ? page.items.map((c) => [
+            esc(state.profiles[c.seniorId]?.values.name || c.seniorId) +
+              "<br><small>" +
+              esc(c.seniorId) +
+              "</small>",
+            esc(matchJobName(c.jobId)),
+            matchBadge(c.status),
+            esc(
+              (c.status === "INFEASIBLE" ? c.blocked : c.reasons).join(" · "),
+            ),
+            action("조건·추천 상세", "candidate:" + c.seniorId + ":" + c.jobId),
+          ])
+        : page.items.map((r) => {
+            const p = state.profiles[r.seniorId],
+              group = overview.groups.find(
+                (g) => g.id === overview.reasonBySenior.get(r.seniorId),
+              );
+            return [
+              esc(p?.values.name || r.seniorId) +
+                "<br><small>" +
+                esc(r.seniorId) +
+                " · 선발 " +
+                (selectionScore(p) ?? "미등록") +
+                "점</small>",
+              esc(matchJobName(r.jobId)),
+              r.score === null ? "미평가" : r.score + " / 100",
+              badge(
+                r.jobId ? "가배정" : group?.label || "미배정",
+                r.jobId ? "" : "warn",
+              ),
+              r.jobId
+                ? action("추천 상세", "candidate:" + r.seniorId + ":" + r.jobId)
+                : action("후보 확인", "recommend:" + r.seniorId),
+            ];
+          });
+    return (
+      '<section class="box match-roster" id="match-roster" tabindex="-1">' +
+      header +
+      tabs +
+      filters +
+      (rows.length
+        ? table(
+            page.mode === "candidates"
+              ? ["시니어", "후보 일자리", "필수조건 판정", "판정 근거", "상세"]
+              : [
+                  "시니어 / 선발 점수",
+                  "가배정 일자리",
+                  "적합도 (예시)",
+                  "배정 상태·대표 사유",
+                  "상세",
+                ],
+            rows,
+          )
+        : notice("조건에 맞는 대상이 없습니다. 검색어나 필터를 바꿔 주세요.")) +
+      matchPager(page, "matchPage", page.mode === "candidates" ? "건" : "명") +
+      "</section>"
+    );
+  }
+  function matchingBatchSummary(overview) {
+    const o = overview,
+      rate = o.total ? Math.round((o.assigned / o.total) * 100) : 0;
+    const stats =
+      '<div class="match-batch-stats">' +
+      matchStats([
+        ["매칭 대상", o.total + "명"],
+        ["가배정", o.assigned + "명"],
+        ["미배정", o.unassigned + "명"],
+        ["남은 배정 가능 인원", o.spare + "명"],
+      ]) +
+      "</div>";
+    const progress = `<div class="match-distribution"><div><strong>전체 배정률 ${rate}%</strong><span>가배정 ${o.assigned}명 · 미배정 ${o.unassigned}명</span></div><div class="match-distribution-bar" role="img" aria-label="전체 ${o.total}명 중 가배정 ${o.assigned}명, 미배정 ${o.unassigned}명"><span style="width:${rate}%"></span></div></div>`;
+    const groups = o.groups
+      .filter((g) => g.count)
+      .map(
+        (g) =>
+          `<article class="match-reason-card"><div><h4>${g.label}</h4><strong>${g.count}<small>명</small></strong></div><button type="button" class="button" data-action="matchGroup:${g.id}" aria-label="${g.label} ${g.count}명 명단 보기">해당 명단 보기</button></article>`,
+      )
+      .join("");
+    const reasons =
+      '<section class="box"><div class="match-section-head"><div><h3>미배정 사유별 현황</h3></div>' +
+      badge("미배정 " + o.unassigned + "명", o.unassigned ? "warn" : "") +
+      "</div>" +
+      (groups ? '<div class="match-reason-grid">' + groups + "</div>" : "") +
+      "</section>";
+    const jobs = matchPage(
+      o.jobs,
+      (state.drafts["ORG-07"] || {})["match-job-page"],
+    );
+    const jobSummary =
+      '<section class="box" id="match-jobs" tabindex="-1"><div class="match-section-head"><div><h3>일자리별 배정 현황</h3></div>' +
+      badge(o.jobs.length + "곳") +
+      "</div>" +
+      table(
+        ["일자리", "가배정 / 배정 가능", "남은 인원", "명단"],
+        jobs.items.map((j) => [
+          esc(j.job.title),
+          `<div class="match-job-fill"><strong>${j.assigned} / ${j.available}명</strong><progress max="${Math.max(1, j.available)}" value="${j.assigned}" aria-label="${esc(j.job.title)} 배정 현황"></progress></div>`,
+          Math.max(0, j.available - j.assigned) + "명",
+          action("배정 명단", "matchJob:" + j.job.id),
+        ]),
+      ) +
+      (jobs.pages > 1 ? matchPager(jobs, "matchJobPage", "곳") : "") +
+      "</section>";
+    const pairs =
+      '<section class="box"><div class="match-section-head"><div><h3>전체 후보 조합과 미배정 사유</h3><p class="muted">' +
+      matchingFlow().ids.length +
+      "명 · " +
+      o.jobs.length +
+      "곳의 후보 조합 " +
+      matchingFlow().candidates.length +
+      "건</p></div>" +
+      action("후보 조합 조회", "matchView:all-candidates") +
+      '</div><div class="match-pair-counts">' +
+      Object.entries(o.pairCounts)
+        .map(
+          ([status, count]) =>
+            "<span>" +
+            MATCH_LABELS[status] +
+            " <strong>" +
+            count +
+            "건</strong></span>",
+        )
+        .join("") +
+      "</div></section>";
+    return stats + progress + reasons + jobSummary + pairs;
+  }
+  function agencyListPage(d = state.drafts["ORG-02"] || {}) {
+    const list = visibleProfiles().filter(
+      (p) =>
+        (p.values.name + " " + p.values.tasks).includes(
+          d["senior-query"] || "",
+        ) &&
+        (!d["participation-type"] ||
+          d["participation-type"] === "전체" ||
+          (d["participation-type"] === "-"
+            ? participationTypeLabel(p) === "-"
+            : participationType(p) === d["participation-type"])) &&
+        (!d.selection ||
+          d.selection === "전체" ||
+          p.agency.selection === d.selection) &&
+        (!d.assignmentStatus ||
+          d.assignmentStatus === "전체" ||
+          assignmentStatus(p.id) === d.assignmentStatus) &&
+        (!d.profileStatus ||
+          d.profileStatus === "전체" ||
+          (d.profileStatus === "작성 완료"
+            ? profileRegistrationComplete(p)
+            : !profileRegistrationComplete(p))),
+    );
+    return matchPage(state.scenario === "empty" ? [] : list, d["senior-page"]);
+  }
+  function agencyDocumentsPage(d = state.drafts["ORG-03"] || {}) {
+    return matchPage(currentProfile().documents, d["document-page"]);
+  }
+  function jobTypeLabel(job) {
+    return JOB_TYPES.includes(job.type) ? job.type : "미지정";
+  }
+  function agencyJobsPage(d = state.drafts["ORG-04"] || {}) {
+    const capacityFilter = d["org-job-remaining"] || "전체";
+    const jobs = state.jobs.filter(
+      (j) =>
+        (j.title + j.tasks).includes(d["org-job-query"] || "") &&
+        (!d["org-job-type"] ||
+          d["org-job-type"] === "전체" ||
+          j.type === d["org-job-type"]) &&
+        (capacityFilter === "전체" ||
+          (capacityFilter === "있음" ? remaining(j) > 0 : remaining(j) <= 0)),
+    );
+    return matchPage(state.scenario === "empty" ? [] : jobs, d["org-job-page"]);
+  }
+  function inquiryLabel(q) {
+    return q.kind === "support"
+      ? "지원사업 문의"
+      : q.talentId
+        ? "고용 문의"
+        : "일반 문의";
+  }
+  function agencyInquiryPage() {
+    return matchPage(
+      filteredInquiries(),
+      state.drafts["ORG-09"]?.["inquiry-page"],
+    );
+  }
+  const elementById = (id) =>
+    root ? [...root.querySelectorAll("[id]")].find((el) => el.id === id) : null;
   const ENTRY = options.audience === "business" ? "business" : "org";
   let business;
-  let auditBaseline;
   let profilePreview = false;
   let state,
     current = "ORG-01",
@@ -74,7 +1153,21 @@ export function createAgencyWorkspace(root, options = {}) {
   const desktopChrome = () => "";
   const entryAllows = (id) =>
     id.startsWith(ENTRY === "business" ? "BUS-" : "ORG-");
-  const newConversation = () => ({ question: 0, phase: "chat", voice: null });
+  function newConversation(values = {}) {
+    return {
+      phase: "intro",
+      question: 0,
+      reviewIndex: 0,
+      answers: Object.fromEntries(
+        CONVERSATION_KEYS.map((key) => [key, values[key] || ""]),
+      ),
+      summary: null,
+      editing: null,
+      confirmed: false,
+      voice: null,
+      exampleKeys: [],
+    };
+  }
   const authSession = (role) =>
     (state.authSessions[role] ||= {
       verified: false,
@@ -109,13 +1202,9 @@ export function createAgencyWorkspace(root, options = {}) {
   function save() {
     try {
       if (options.storageUnavailable) throw new Error("Storage unavailable");
-      auditProfiles(
-        auditBaseline || profileSnapshot(state.profiles),
-        state.profiles,
-        historyLabel,
-      );
-      options.storage?.setItem(ORG_STORAGE_KEY, JSON.stringify(state));
-      auditBaseline = profileSnapshot(state.profiles);
+      syncMockParticipationTypes(state);
+      migrateWorkflowState(state);
+      options.storage?.setItem(ORG_STORAGE_KEY, serializedState(state));
       storageFailed = false;
       return true;
     } catch {
@@ -239,6 +1328,8 @@ export function createAgencyWorkspace(root, options = {}) {
     const d = state.drafts[current] || {},
       multi = new Set(),
       radios = new Set();
+    if (current === "ORG-07" && matchingFlow().stage === "setup")
+      captureMatchingSetup(d);
     root?.querySelectorAll(".screen [name]").forEach((el) => {
       if (el.type === "file") return;
       if (el.type === "radio") {
@@ -821,7 +1912,7 @@ export function createAgencyWorkspace(root, options = {}) {
       initial: true,
       input: "자동 처리",
       source: "",
-      section: "3.1.5.3. 정보 출처·이력 (SEN-02, SEN-03)",
+      section: "3.1.5.3. 정보 출처 (SEN-02, SEN-03)",
     },
     {
       field: "관련 원본",
@@ -829,7 +1920,7 @@ export function createAgencyWorkspace(root, options = {}) {
       initial: true,
       input: "자동 처리",
       source: "",
-      section: "3.1.5.3. 정보 출처·이력 (SEN-02, SEN-03)",
+      section: "3.1.5.3. 정보 출처 (SEN-02, SEN-03)",
     },
     {
       field: "본인 확인 상태",
@@ -837,15 +1928,7 @@ export function createAgencyWorkspace(root, options = {}) {
       initial: true,
       input: "확인·수",
       source: "",
-      section: "3.1.5.3. 정보 출처·이력 (SEN-02, SEN-03)",
-    },
-    {
-      field: "수정 이력",
-      required: true,
-      initial: true,
-      input: "자동 처리",
-      source: "",
-      section: "3.1.5.3. 정보 출처·이력 (SEN-02, SEN-03)",
+      section: "3.1.5.3. 정보 출처 (SEN-02, SEN-03)",
     },
     {
       field: "필수 개인정보 처리 안내·동의 상태",
@@ -1604,6 +2687,7 @@ export function createAgencyWorkspace(root, options = {}) {
     const p = newProfile(id);
     p.values = { ...exampleValues(name), ...overrides };
     p.initialSaved = true;
+    p.participationType = JOB_TYPES[0];
     for (const key of Object.keys(p.values))
       p.meta[key] = {
         source: "본인 직접 입력",
@@ -1618,36 +2702,8 @@ export function createAgencyWorkspace(root, options = {}) {
       selection: "선발",
       selectionRecorded: true,
       selectionScore: id === "S-102" ? 85 : id === "S-103" ? 80 : 90,
-      tieRank: id === SELF_ID ? 1 : id === "S-101" ? 2 : id === "S-102" ? 3 : 4,
       details: {},
     };
-    p.commuteEstimates = Object.fromEntries(
-      Array.from({ length: 7 }, (_, i) => [
-        "J-0" + (i + 1),
-        [
-          {
-            mode: "도보",
-            minutes: 10,
-            walkMinutes: 10,
-            stairs: false,
-            slope: false,
-            source: "가상 경로 예시",
-            context: commuteContext(p, {
-              region: "대전 중구",
-              place: "대전 중구 (가상 근무지)",
-              days: [3, 4].includes(i) ? ["화", "목"] : ["월", "수", "금"],
-              time: [3, 4, 6].includes(i) ? "오후" : "오전",
-              hours:
-                i === 6
-                  ? "13~16시"
-                  : [3, 4].includes(i)
-                    ? "14~17시"
-                    : "09~12시",
-            }),
-          },
-        ],
-      ]),
-    );
     p.history = [
       {
         key: "privacy",
@@ -1852,7 +2908,10 @@ export function createAgencyWorkspace(root, options = {}) {
           preferred: "배송",
           support: "운반 도구·배송 구역 안내",
         },
-      ],
+      ].map((job, index) => ({
+        ...job,
+        type: JOB_TYPES[index % JOB_TYPES.length],
+      })),
       proposals: [],
       matchResults: [],
       match: "setup",
@@ -1867,14 +2926,7 @@ export function createAgencyWorkspace(root, options = {}) {
     return state.profiles[SELF_ID];
   }
   function currentProfile() {
-    const p = state.profiles[state.selectedSenior] || selfProfile();
-    if (!profilePreview || current !== "ORG-03") return p;
-    const preview = clone(p);
-    for (const key of ["birthday", "address", "walking", "days"]) {
-      delete preview.values[key];
-      delete preview.meta[key];
-    }
-    return preview;
+    return state.profiles[state.selectedSenior] || selfProfile();
   }
   function fieldByKey(key) {
     return PROFILE_FIELDS.find((f) => f.key === key);
@@ -1986,8 +3038,6 @@ export function createAgencyWorkspace(root, options = {}) {
               .filter(([k, v]) => fieldByKey(k) && nonempty(v))
               .every(([k]) => p.meta[k]?.selfStatus === "확인 완료"),
         };
-      case "수정 이력":
-        return { ...base, complete: p.history.length > 0 };
       case "동의 변경 이력":
         return {
           ...base,
@@ -2038,11 +3088,14 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function conditionMatches(key, actual, expected) {
     if (Array.isArray(actual)) return actual.includes(expected);
-    const order = {
-      walking: ["10분 이내", "10~30분", "30분 이상"],
-      weight: ["운반 어려움", "3kg 이하", "3~5kg", "5kg 초과"],
-      office: ["아니다", "보통이다", "그렇다"],
-    }[key];
+    const order =
+      {
+        walking: ["10분 이내", "10~30분", "30분 이상"],
+        weight: ["운반 어려움", "3kg 이하", "3~5kg", "5kg 초과"],
+      }[key] ||
+      (fieldByKey(key)?.options === SCALE
+        ? ["아니다", "보통이다", "그렇다"]
+        : null);
     return order
       ? order.includes(actual) &&
           order.includes(expected) &&
@@ -2061,12 +3114,7 @@ export function createAgencyWorkspace(root, options = {}) {
     if (remaining(job) <= 0) return "남은 정원이 없어 제안할 수 없습니다.";
     const c = compareJob(p, job);
     if (c.blocked.length) return c.blocked.join(" · ");
-    if (profileProgress(p).missing.length)
-      return "필수정보 입력·서류 제출·행정·선발 정보 등록을 먼저 완료해 주세요.";
-    if (c.pending.length)
-      return (
-        "추가 확인이 필요한 조합은 제안할 수 없습니다: " + c.pending.join(" · ")
-      );
+
     const proposal = {
       id: "A-" + Date.now() + "-" + state.proposals.length,
       seniorId,
@@ -2075,41 +3123,35 @@ export function createAgencyWorkspace(root, options = {}) {
       note,
       jobSnapshot: clone(job),
       createdAt: timestamp(),
-      history: [{ status: "수락 대기", at: timestamp(), note }],
+      responseNote: "",
     };
     state.proposals.push(proposal);
     return "";
   }
 
   // matching
-  const MATCH_LABELS = {
-    FEASIBLE: "배치 가능",
-    REVIEW: "확인 필요",
-    INFEASIBLE: "배치 불가",
-  };
+  const MATCH_LABELS = { FEASIBLE: "배치 가능", INFEASIBLE: "배치 불가" };
   const FIT_PARTS = [
     ["skill", "역량 관련성", 0.4],
     ["preference", "직무 선호", 0.25],
-    ["commute", "통근 편의", 0.25],
-    ["environment", "근무환경", 0.1],
+    ["region", "희망 근무지역", 0.25],
   ];
   function matchingFlow() {
-    return (state.matchingFlow ||= {
-      version: 1,
-      round: 1,
-      stage: "setup",
-      ids: [],
-      jobIds: [],
-      candidates: [],
-      exclusions: [],
-      holds: [],
-      decisions: {},
-      runs: [],
-      changes: [],
-      deadline: "",
-      fingerprint: "",
-      proposalIds: [],
-    });
+    const flow = (state.matchingFlow ||= newMatchingFlow());
+    if (Object.hasOwn(flow, "resultFingerprintMatches")) {
+      flow.resultFingerprint = flow.resultFingerprintMatches
+        ? JSON.stringify(state.matchResults)
+        : "";
+      delete flow.resultFingerprintMatches;
+    }
+    if (flow.candidatesOmitted) {
+      delete flow.candidatesOmitted;
+      flow.candidates =
+        flow.fingerprint === matchingFingerprint()
+          ? allMatchCandidates(flow.ids, flow.jobIds)
+          : [];
+    }
+    return flow;
   }
   function selectionScore(p) {
     const v = p?.agency.selectionScore;
@@ -2121,329 +3163,181 @@ export function createAgencyWorkspace(root, options = {}) {
       ? +v
       : null;
   }
-  function tieOrder(p) {
-    const v = p?.agency.tieRank;
-    return Number.isInteger(+v) && +v > 0 ? +v : null;
-  }
+
   function matchingFingerprint() {
     const f = matchingFlow();
-
     return JSON.stringify({
+      type: f.type,
       profiles: f.ids.map((id) => {
         const p = state.profiles[id];
         return p
           ? {
-              ...p,
-              history: undefined,
-              hasHistory: !!p.history?.length,
-              hasConsentHistory: p.history?.some(
-                (h) => fieldByKey(h.key)?.type === "consent",
-              ),
+              id,
+              type: participationType(p),
+              values: matchingRequiredProfile(p).values,
+              complete: matchingProfileComplete(p),
+              eligibility: p.agency.eligibility,
+              selection: p.agency.selection,
+              selectionScore: selectionScore(p),
+              matchPaused: !!p.agency.matchPaused,
             }
-          : p;
+          : null;
       }),
       jobs: f.jobIds.map((id) => state.jobs.find((j) => j.id === id)),
-      proposals: state.proposals.map((p) => [
-        p.id,
-        p.seniorId,
-        p.jobId,
-        p.status,
-      ]),
+      proposals: state.proposals
+        .filter((p) => f.ids.includes(p.seniorId) || f.jobIds.includes(p.jobId))
+        .map((p) => [p.id, p.seniorId, p.jobId, p.status]),
       exclusions: f.exclusions,
-      holds: f.holds || [],
-      interests: state.interests,
     });
   }
-  function commuteContext(p, job) {
-    return JSON.stringify([
-      p.values.address,
-      job.place || job.region,
-      job.days,
-      job.time,
-      job.hours,
-    ]);
-  }
-  function commuteAssessment(p, job) {
-    const routes = p.commuteEstimates?.[job.id] || [],
-      maximum = { "15분 이내": 15, "30분 이내": 30, "1시간 이내": 60 }[
-        p.values.commute
-      ],
-      walk = { "10분 이내": 10, "10~30분": 30, "30분 이상": 60 }[
-        p.values.walking
-      ];
-    if (!routes.length)
-      return { status: "REVIEW", reason: "통근 경로 자료 없음", route: null };
-    const checked = routes.map((route) => {
-      const blocked = [],
-        pending = [];
-      if (!nonempty(p.values.address) || !nonempty(job.place))
-        pending.push("출발지·근무지 정보 부족");
-      if (!route.context || route.context !== commuteContext(p, job))
-        pending.push("주소·근무시간에 맞는 경로 재확인 필요");
-      if (!maximum || !walk || !p.values.transport?.length)
-        pending.push("통근 응답 부족");
-      if (!p.values.transport?.includes(route.mode))
-        blocked.push("이용하지 않는 교통수단");
-      if (
-        !Number.isFinite(route.minutes) ||
-        route.minutes <= 0 ||
-        !Number.isFinite(route.walkMinutes) ||
-        route.walkMinutes < 0 ||
-        route.walkMinutes > route.minutes
-      )
-        pending.push("이동·연속 보행시간 미확인");
-      if (route.minutes > maximum) blocked.push("허용 통근시간 초과");
-      if (route.walkMinutes > walk) blocked.push("연속 보행시간 초과");
-      for (const [key, flag, label] of [
-        ["movement0", "stairs", "계단"],
-        ["movement1", "slope", "경사로"],
-      ]) {
-        if (p.values[key] === "아니오" && route[flag] === true)
-          blocked.push(label + " 이동 불가");
-        if (p.values[key] === "아니오" && typeof route[flag] !== "boolean")
-          pending.push(label + " 접근성 미확인");
-      }
-      if (p.values.commuteLimited === "예" && !route.constraintsAddressed)
-        pending.push("통근 제약에 맞는 경로 자료 필요");
-      return {
-        status: blocked.length
-          ? "INFEASIBLE"
-          : pending.length
-            ? "REVIEW"
-            : "FEASIBLE",
-        reason: [...blocked, ...pending].join(" · "),
-        route,
-      };
-    });
-    return (
-      checked
-        .filter((c) => c.status === "FEASIBLE")
-        .sort((a, b) => a.route.minutes - b.route.minutes)[0] ||
-      checked.find((c) => c.status === "REVIEW") ||
-      checked[0]
-    );
-  }
-  function fitAssessment(p, job, commute) {
-    // Transparent local demonstration. No LLM, embedding or route API is called.
-    const text = [
-        p.values.role,
-        p.values.tasks,
-        p.values.skills,
-        p.values.story,
-      ]
-        .filter(Boolean)
-        .join(" "),
+
+  function fitAssessment(p, job) {
+    // Local demonstration using required profile answers only.
+    const text = [p.values.tasks, p.values.skills].filter(Boolean).join(" "),
       tokens = [
         ...new Set(
           (job.tasks || "").split(/[\s·,]+/).filter((t) => t.length > 1),
         ),
       ];
     const hits = tokens.filter((t) => text.includes(t));
-    const skill = nonempty(text)
-      ? Math.min(95, 40 + (55 * hits.length) / Math.max(1, tokens.length))
-      : null;
-    const preferred = p.values.preferred,
-      interested = p.id === SELF_ID && state.interests[job.id];
-    const preference = preferred?.length
-      ? (preferred.includes(job.preferred)
-          ? 90
-          : preferred.includes("상관없음")
-            ? 70
-            : 50) + (interested ? 10 : 0)
-      : null;
-    const maximum = { "15분 이내": 15, "30분 이내": 30, "1시간 이내": 60 }[
-      p.values.commute
-    ];
-    const region =
-      p.values.regions?.includes(job.region) ||
-      p.values.regions?.includes("상관없음");
-    const commuteScore =
-      commute.route && maximum
-        ? Math.round(
-            100 *
-              (0.7 * Math.max(0, 1 - commute.route.minutes / maximum) +
-                0.3 * (region ? 1 : 0.5)),
-          )
-        : null;
-    const environmentItems = Object.entries(job.environment || {}).filter(
-      ([key]) => nonempty(p.values[key]),
+    const skill = Math.round(
+      Math.min(95, 40 + (55 * hits.length) / Math.max(1, tokens.length)),
     );
-    const environment = environmentItems.length
-      ? (100 *
-          environmentItems.filter(
-            ([key, value]) =>
-              p.values[key] === "상관없음" || p.values[key] === value,
-          ).length) /
-        environmentItems.length
-      : null;
-    const components = {
-      skill: skill === null ? null : Math.round(skill),
-      preference: preference === null ? null : Math.min(100, preference),
-      commute: commuteScore,
-      environment: environment === null ? null : Math.round(environment),
-    };
-    const known = FIT_PARTS.filter(([key]) => components[key] !== null),
-      weight = known.reduce((sum, [, , w]) => sum + w, 0);
+    const preferred = p.values.preferred;
+    const preference = preferred.includes(job.preferred)
+      ? 90
+      : preferred.includes("상관없음")
+        ? 70
+        : 50;
+    const region = p.values.regions.includes(job.region)
+      ? 100
+      : p.values.regions.includes("상관없음")
+        ? 70
+        : 50;
+    const components = { skill, preference, region },
+      totalWeight = FIT_PARTS.reduce((sum, [, , weight]) => sum + weight, 0);
     return {
-      score: weight
-        ? Math.round(
-            (known.reduce((sum, [key, , w]) => sum + components[key] * w, 0) /
-              weight) *
-              10,
-          ) / 10
-        : null,
+      score:
+        Math.round(
+          (FIT_PARTS.reduce(
+            (sum, [key, , weight]) => sum + components[key] * weight,
+            0,
+          ) /
+            totalWeight) *
+            10,
+        ) / 10,
       components,
       evidence: hits,
-      partial: known.length < FIT_PARTS.length,
+      partial: false,
     };
   }
   function evaluateMatch(p, job) {
+    const excluded = matchingProfileExclusion(p);
+    if (excluded)
+      return {
+        seniorId: p?.id,
+        jobId: job.id,
+        status: "EXCLUDED",
+        blocked: [excluded],
+        reasons: [],
+        conditions: [],
+        score: null,
+        components: {},
+        evidence: [],
+        partial: false,
+      };
     const blocked = [],
-      pending = [],
       reasons = [],
       conditions = [],
       v = p.values;
-    const add = (label, status, detail) => {
-      conditions.push({ label, status, detail });
-      if (status === "INFEASIBLE") blocked.push(detail);
-      else if (status === "REVIEW") pending.push(detail);
-      else reasons.push(detail);
+    const add = (label, passes, detail) => {
+      conditions.push({
+        label,
+        status: passes ? "FEASIBLE" : "INFEASIBLE",
+        detail,
+      });
+      (passes ? reasons : blocked).push(detail);
     };
+    add("공식 자격·선발", true, "공식 참여 자격 충족 · 선발");
     add(
-      "공식 자격·선발",
-      p.agency.eligibility === "충족" && p.agency.selection === "선발"
-        ? "FEASIBLE"
-        : p.agency.eligibility === "미충족" ||
-            ["탈락", "대기"].includes(p.agency.selection)
-          ? "INFEASIBLE"
-          : "REVIEW",
-      "공식 참여 자격 " + p.agency.eligibility + " · " + p.agency.selection,
+      "참여 가능 유형",
+      participationType(p) === job.type,
+      participationType(p) === job.type
+        ? "참여 가능 유형 일치"
+        : "참여 가능 유형과 일자리 유형 불일치",
     );
     add(
       "사업유형",
-      !v.program
-        ? "REVIEW"
-        : v.program === job.program
-          ? "FEASIBLE"
-          : "INFEASIBLE",
+      v.program === job.program,
       v.program === job.program ? "사업유형 일치" : "희망·선발 사업유형 불일치",
     );
-    if (job.status === "CLOSED")
-      add("모집 상태", "INFEASIBLE", "모집 종료된 일자리");
-    if (p.agency.matchPaused)
-      add("참여 의사", "INFEASIBLE", "이번 배정 대상에서 보류");
+    if (job.status === "CLOSED") add("모집 상태", false, "모집 종료된 일자리");
     if (
       state.proposals.some(
         (q) => q.seniorId === p.id && q.jobId === job.id && q.status === "거절",
       )
     )
-      add("거절 이력", "INFEASIBLE", "본인이 이전에 거절한 일자리");
+      add("이전 배정 응답", false, "본인이 이전에 거절한 일자리");
     const exclusion = matchingFlow().exclusions.find(
       (e) => e.seniorId === p.id && e.jobId === job.id,
     );
-    const hold = (matchingFlow().holds || []).find(
-      (h) => h.seniorId === p.id && h.jobId === job.id,
-    );
-    if (hold)
-      add("배치 추가정보", "REVIEW", hold.category + ": " + hold.reason);
     if (exclusion)
       add(
         "기관 배치 제외",
-        "INFEASIBLE",
+        false,
         exclusion.category + ": " + exclusion.reason,
       );
-    if (
-      p.strictRegion &&
-      !v.regions?.includes("상관없음") &&
-      !v.regions?.includes(job.region)
-    )
-      add("지역 제한", "INFEASIBLE", "명시한 근무지역 제한과 불일치");
-    const scheduleKnown =
-      v.times?.length && v.days?.length && job.days?.length && job.time;
     const schedule =
-      scheduleKnown &&
+      job.days?.length &&
+      job.time &&
       (v.times.includes("상관없음") || v.times.includes(job.time)) &&
       (v.days.includes("상관없음") ||
         job.days.every((day) => v.days.includes(day)));
     add(
       "근무일정",
-      !scheduleKnown ? "REVIEW" : schedule ? "FEASIBLE" : "INFEASIBLE",
-      !scheduleKnown
-        ? "근무 요일·시간 미입력"
-        : schedule
-          ? "근무일정 일치"
-          : "근무 요일·시간 불일치",
+      schedule,
+      schedule ? "근무일정 일치" : "근무 요일·시간 불일치",
     );
     for (const [key, expected] of Object.entries(job.conditions || {})) {
-      const label = fieldByKey(key)?.label || key;
-      // Experience is a fit signal; it is not proof of inability.
+      const field = fieldByKey(key);
+      if (!field?.required) continue;
       if (
         ["communication", "teamwork"].includes(key) &&
         !job.requiredExperience?.includes(key)
       )
         continue;
-      const unknown =
-        !nonempty(v[key]) ||
-        v[key] === "보통이다" ||
-        p.meta[key]?.selfStatus !== "확인 완료";
+      const matches = conditionMatches(key, v[key], expected);
       add(
-        label,
-        unknown
-          ? "REVIEW"
-          : conditionMatches(key, v[key], expected)
-            ? "FEASIBLE"
-            : "INFEASIBLE",
-        label +
-          (unknown
-            ? " 확인 필요"
-            : conditionMatches(key, v[key], expected)
-              ? " 충족"
-              : " 조건 불일치"),
+        field.label,
+        matches,
+        field.label + (matches ? " 충족" : " 조건 불일치"),
       );
     }
-    const missing = profileProgress(p).missing;
-    if (missing.length)
-      add("필수정보", "REVIEW", "미완성 필수정보 " + missing.length + "개");
-    const commute = commuteAssessment(p, job);
-    add(
-      "통근",
-      commute.status,
-      commute.status === "FEASIBLE"
-        ? commute.route.mode + " " + commute.route.minutes + "분 · 통근 가능"
-        : commute.reason,
-    );
-    if (v.support?.some((x) => x !== "없음") && !job.support?.trim())
-      add("작업환경 조정", "REVIEW", "요청한 지원·업무 조정 내용 없음");
-    const status = blocked.length
-        ? "INFEASIBLE"
-        : pending.length
-          ? "REVIEW"
-          : "FEASIBLE",
+    if (v.support.some((x) => x !== "없음") && !job.support?.trim())
+      add("작업환경 조정", false, "요청한 작업환경 조정 미제공");
+    const status = blocked.length ? "INFEASIBLE" : "FEASIBLE",
       fit =
         status === "FEASIBLE"
-          ? fitAssessment(p, job, commute)
-          : { score: null, components: {}, evidence: [], partial: true };
-    if (v.preferred?.includes(job.preferred))
-      reasons.unshift("선호 작업·경험 연결");
+          ? fitAssessment(p, job)
+          : { score: null, components: {}, evidence: [], partial: false };
+    if (v.preferred.includes(job.preferred)) reasons.unshift("선호 작업 일치");
     return {
       seniorId: p.id,
       jobId: job.id,
       status,
       blocked,
-      pending,
       reasons,
       conditions,
-      commute,
       ...fit,
     };
   }
   function allMatchCandidates(ids, jobIds) {
-    return ids.flatMap((id) => {
+    return [...new Set(ids)].flatMap((id) => {
       const p = state.profiles[id];
-      return p
-        ? jobIds
+      return matchingSeniorSelectable(p)
+        ? [...new Set(jobIds)]
             .map((jobId) => state.jobs.find((j) => j.id === jobId))
-            .filter(Boolean)
+            .filter((j) => j?.type === matchingType())
             .map((job) => evaluateMatch(p, job))
         : [];
     });
@@ -2451,19 +3345,15 @@ export function createAgencyWorkspace(root, options = {}) {
   function optimizeCandidates(ids, jobIds, candidates, previous = []) {
     const people = [...new Set(ids)]
       .map((id) => state.profiles[id])
-      .filter((p) => p && !activeProposal(p.id));
-    const jobs = state.jobs.filter((j) => jobIds.includes(j.id)),
+      .filter(matchingSeniorSelectable);
+    const jobs = state.jobs.filter(
+        (j) => jobIds.includes(j.id) && j.type === matchingType(),
+      ),
       groups = [
         ...new Set(people.map(selectionScore).filter((x) => x !== null)),
       ].sort((a, b) => b - a);
-    const ties = [...people].sort(
-      (a, b) =>
-        (selectionScore(b) ?? -1) - (selectionScore(a) ?? -1) ||
-        (tieOrder(a) ?? Infinity) - (tieOrder(b) ?? Infinity) ||
-        a.id.localeCompare(b.id),
-    );
     const n = people.length,
-      bounds = [...groups.map(() => n), n, ...ties.map(() => 1), n, n * 10000];
+      bounds = [...groups.map(() => n), n, n, n * 10000];
     const encode = (values) =>
       values.reduce(
         (value, digit, index) =>
@@ -2483,11 +3373,10 @@ export function createAgencyWorkspace(root, options = {}) {
     };
     const links = [];
     people.forEach((p, i) => {
-      if (selectionScore(p) === null || tieOrder(p) === null) return;
+      if (selectionScore(p) === null) return;
       const priority = [
         ...groups.map((score) => (score === selectionScore(p) ? 1 : 0)),
         1,
-        ...ties.map((t) => (t.id === p.id ? 1 : 0)),
         0,
         0,
       ];
@@ -2546,34 +3435,29 @@ export function createAgencyWorkspace(root, options = {}) {
         v = u;
       }
     }
-    return [...new Set(ids)].map((id) => {
+    return people.map((p) => {
+      const id = p.id;
       const selected = links.find(
         (link) => link.seniorId === id && link.edge.cap === 0,
       );
-      if (selected)
-        return { ...selected.candidate, note: "", decision: "미확인" };
-      const p = state.profiles[id],
-        options = candidates.filter((c) => c.seniorId === id);
+      if (selected) return { ...selected.candidate, note: "" };
+      const options = candidates.filter((c) => c.seniorId === id);
       const reason = activeProposal(id)
         ? "수락 대기·확정 배정 보호"
         : !p
           ? "시니어 정보 없음"
-          : selectionScore(p) === null || tieOrder(p) === null
-            ? "공식 선발 점수·동점 순번 미등록"
+          : selectionScore(p) === null
+            ? "공식 선발 점수 미등록"
             : options.some((c) => c.status === "FEASIBLE")
-              ? "공식 우선순위·잔여 정원에 따라 미배정"
-              : options.some((c) => c.status === "REVIEW")
-                ? "필수조건·통근 확인 필요"
-                : options
-                    .flatMap((c) => c.blocked)
-                    .filter((v, i, a) => a.indexOf(v) === i)
-                    .join(" · ") || "선택한 일자리 없음";
+              ? "공식 선발 점수·적합도·잔여 정원에 따라 미배정"
+              : options
+                  .flatMap((c) => c.blocked)
+                  .filter((v, i, a) => a.indexOf(v) === i)
+                  .join(" · ") || "선택한 일자리 없음";
       return {
         seniorId: id,
         jobId: null,
-        status: options.some((c) => c.status === "REVIEW")
-          ? "REVIEW"
-          : "INFEASIBLE",
+        status: "INFEASIBLE",
         reason,
         score: null,
       };
@@ -2581,19 +3465,42 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function prepareMatching(ids, jobIds) {
     const f = matchingFlow();
-
     if (f.stage === "offered") return "전달한 제안은 보호됩니다.";
-    f.ids = [...new Set(ids)];
-    f.jobIds = [...new Set(jobIds)];
+    for (const key of [
+      "match-blocked-reason",
+      "match-open-seniors",
+      "match-detail-open",
+      "match-page",
+      "match-job-page",
+      "match-query",
+      "match-group",
+      "match-job-filter",
+      "match-condition",
+      "match-view",
+    ])
+      delete (state.drafts["ORG-07"] || {})[key];
+    for (const key of Object.keys(state.drafts["ORG-07"] || {}))
+      if (key.startsWith("match-people-")) delete state.drafts["ORG-07"][key];
+    f.ids = [...new Set(ids)].filter((id) =>
+      matchingSeniorSelectable(state.profiles[id]),
+    );
+    f.jobIds = [...new Set(jobIds)].filter((id) =>
+      state.jobs.some((j) => j.id === id && j.type === matchingType()),
+    );
+    state.matchResults = state.matchResults.filter((r) =>
+      f.ids.includes(r.seniorId),
+    );
     f.candidates = allMatchCandidates(f.ids, f.jobIds);
-    f.stage = "checked";
-    f.decisions = {};
+    f.stage = f.ids.length ? "checked" : "setup";
+    f.planConfirmed = false;
     f.fingerprint = matchingFingerprint();
     f.proposalIds = [];
-    state.match = "result";
-    return "";
+    state.match = f.ids.length ? "result" : "setup";
+    return f.ids.length
+      ? ""
+      : "필수정보를 완성하고 선발된 시니어를 선택해 주세요.";
   }
-  function computeMatching(reason = "최초 가배정") {
+  function computeMatching() {
     const f = matchingFlow(),
       previous = state.matchResults || [];
     if (
@@ -2607,60 +3514,29 @@ export function createAgencyWorkspace(root, options = {}) {
     if (
       f.ids.some(
         (id) =>
-          !activeProposal(id) &&
-          (selectionScore(state.profiles[id]) === null ||
-            tieOrder(state.profiles[id]) === null),
+          !activeProposal(id) && selectionScore(state.profiles[id]) === null,
       )
     )
-      return "행정·선발 탭에서 공식 선발 점수와 동점 순번을 등록해 주세요.";
-    const eligible = f.ids
-        .map((id) => state.profiles[id])
-        .filter((p) => p && !activeProposal(p.id)),
-      tieKeys = eligible.map((p) => selectionScore(p) + ":" + tieOrder(p));
-    if (new Set(tieKeys).size !== tieKeys.length)
-      return "동일 선발 점수의 동점 순번이 중복됩니다. 사전 기준에 맞게 등록해 주세요.";
+      return "행정·선발 탭에서 공식 선발 점수를 등록해 주세요.";
     state.matchResults = optimizeCandidates(
       f.ids,
       f.jobIds,
       f.candidates,
       previous,
     );
-    f.changes = [
-      ...new Set([...previous, ...state.matchResults].map((r) => r.seniorId)),
-    ]
-      .map((id) => ({
-        seniorId: id,
-        before: previous.find((r) => r.seniorId === id)?.jobId || null,
-        after: state.matchResults.find((r) => r.seniorId === id)?.jobId || null,
-      }))
-      .filter((change) => change.before !== change.after);
-    f.runs.push({
-      round: f.round,
-      reason,
-      at: timestamp(),
-      assigned: state.matchResults.filter((r) => r.jobId).length,
-      fit:
-        Math.round(
-          state.matchResults.reduce((sum, r) => sum + (r.score || 0), 0) * 10,
-        ) / 10,
-      results: clone(state.matchResults),
-      changes: clone(f.changes),
-    });
     f.stage = "result";
-    f.decisions = {};
+    f.planConfirmed = false;
     f.fingerprint = matchingFingerprint();
     f.resultFingerprint = JSON.stringify(state.matchResults);
     return "";
   }
   function recomputeMatching(reason) {
     const f = matchingFlow();
-
     const error = prepareMatching(f.ids, f.jobIds);
     return error || computeMatching(reason);
   }
   function matchingIsStale() {
     const f = matchingFlow();
-
     return (
       f.fingerprint !== matchingFingerprint() ||
       (["result", "approved"].includes(f.stage) &&
@@ -2676,17 +3552,12 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function approveMatching() {
     const f = matchingFlow();
-
     if (f.stage !== "result")
       return "가배정 계산 후 전체 배치안을 승인해 주세요.";
     const error = matchingReady();
     if (error) return error;
-    if (
-      state.matchResults.some(
-        (r) => r.jobId && f.decisions[r.seniorId] !== "확인 완료",
-      )
-    )
-      return "추천 상세에서 각 배치안을 확인해 주세요.";
+    if (!matchingPlanConfirmed())
+      return "전체 배정 현황과 미배정 사유별 인원, 배정 기준과 점수 안내를 확인한 뒤 확인 완료를 눌러 주세요.";
     f.stage = "approved";
     return "";
   }
@@ -2695,6 +3566,8 @@ export function createAgencyWorkspace(root, options = {}) {
       error = matchingReady();
     if (error) return error;
     if (f.stage !== "approved") return "전체 배치안을 먼저 승인해 주세요.";
+    if (!matchingPlanConfirmed())
+      return "전체 배치안을 다시 확인하고 승인해 주세요.";
     const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadline || "")
       ? new Date(deadline + ":00+09:00")
       : new Date(NaN);
@@ -2703,6 +3576,14 @@ export function createAgencyWorkspace(root, options = {}) {
     const planned = state.matchResults.filter((r) => r.jobId),
       backup = clone(state.proposals),
       created = [];
+    if (
+      planned.some(
+        (r) =>
+          participationType(state.profiles[r.seniorId]) !== f.type ||
+          state.jobs.find((j) => j.id === r.jobId)?.type !== f.type,
+      )
+    )
+      return "선택한 유형의 배치안으로 다시 계산해 주세요.";
     for (const r of planned) {
       const failure = proposeAssignment(r.seniorId, r.jobId, note);
       if (failure) {
@@ -2711,10 +3592,10 @@ export function createAgencyWorkspace(root, options = {}) {
       }
       const proposal = state.proposals.at(-1);
       Object.assign(proposal, {
+        type: f.type,
         round: f.round,
         responseDeadline: parsed.toISOString(),
-        commute: clone(r.commute.route),
-        matchingRun: f.runs.length,
+        score: r.score,
       });
       created.push(proposal.id);
     }
@@ -2726,7 +3607,6 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function nextMatchingRound() {
     const f = matchingFlow();
-
     if (f.stage !== "offered") return "현재 회차의 제안을 먼저 전달해 주세요.";
     if (!f.deadline || Date.now() < new Date(f.deadline).getTime())
       return "응답 기한이 지난 뒤 다음 회차를 시작할 수 있습니다.";
@@ -2735,11 +3615,11 @@ export function createAgencyWorkspace(root, options = {}) {
     f.ids = [];
     f.jobIds = [];
     f.candidates = [];
-    f.decisions = {};
+    f.planConfirmed = false;
     f.proposalIds = [];
     state.match = "setup";
     state.matchSelection = visibleProfiles()
-      .filter((p) => !activeProposal(p.id) && !p.agency.matchPaused)
+      .filter(matchingSeniorSelectable)
       .map((p) => p.id);
     state.drafts["ORG-07"] = {};
     return "";
@@ -2815,19 +3695,18 @@ export function createAgencyWorkspace(root, options = {}) {
       )
     );
   }
-  function historyValue(value) {
-    return value && typeof value === "object"
-      ? JSON.stringify(value)
-      : displayValue(value);
-  }
-  function historyView(p, consentsOnly = false) {
-    const rows = p.history
-      .filter((h) => !consentsOnly || fieldByKey(h.key)?.type === "consent")
-      .reverse();
-    return `<details class="history"><summary>${consentsOnly ? "동의 변경 이력" : "변경·확인 이력"} (${rows.length})</summary>${rows.length ? rows.map((h) => `<p><small>${new Date(h.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</small><br>${esc(h.status || h.label || fieldByKey(h.key)?.label || h.key || "상태 변경")} · ${esc(h.note || (h.before !== undefined ? historyValue(h.before) + " → " : "") + historyValue(h.after))}${h.source ? "<br><small>" + esc(h.source) + "</small>" : ""}</p>`).join("") : "<p>기록이 없습니다.</p>"}</details>`;
-  }
 
-  // matching-ui
+  function historyView(p, consentsOnly = true) {
+    const rows = (p.history || [])
+      .filter((h) =>
+        consentsOnly
+          ? fieldByKey(h.key)?.type === "consent"
+          : ["공개 동의", "공개 철회"].includes(h.status),
+      )
+      .slice(-8)
+      .reverse();
+    return `<details class="history"><summary>${consentsOnly ? "동의 변경 이력" : "프로필 공개 동의 이력"} (${rows.length})</summary>${rows.length ? rows.map((h) => `<p><small>${new Date(h.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</small><br>${esc(h.status || fieldByKey(h.key)?.label || h.key || "상태 변경")} · ${esc(h.note || (h.before !== undefined ? displayValue(h.before) + " → " : "") + displayValue(h.after))}${h.source ? "<br><small>" + esc(h.source) + "</small>" : ""}</p>`).join("") : "<p>기록이 없습니다.</p>"}</details>`;
+  }
   function matchSteps(stage) {
     const steps = [
       ["setup", "대상 선택"],
@@ -2849,8 +3728,7 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function matchBadge(status) {
     return badge(
-      MATCH_LABELS[status] || status,
-      status === "FEASIBLE" ? "" : status === "REVIEW" ? "warn" : "",
+      status === "EXCLUDED" ? "매칭 대상 제외" : MATCH_LABELS[status] || status,
     );
   }
   function matchJobName(id) {
@@ -2870,7 +3748,9 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function matchStats(items) {
     return (
-      '<div class="stats match-stats">' +
+      '<div class="stats match-stats' +
+      (items.length === 2 ? " match-stats-two" : "") +
+      '">' +
       items
         .map(
           ([label, value]) =>
@@ -2880,80 +3760,40 @@ export function createAgencyWorkspace(root, options = {}) {
       "</div>"
     );
   }
-  function matchingPolicy() {
-    return '<details class="match-policy"><summary>배정 기준과 점수 안내</summary><p>공식 선발 점수별 배정 인원 → 전체 배정 인원 → 사전에 등록한 동점 순번 → 전체 적합도 순서로 계산합니다. 2회차부터는 적합도에 앞서 기존 가배정의 불필요한 변경을 줄입니다.</p><p>선발 점수는 기회의 우선순위이며, 적합도는 배치 가능한 조합을 비교하는 값입니다. 적합도는 취업 성공 확률이 아닙니다.</p><p>이 화면은 시연입니다. 적합도는 입력 내용으로 계산한 예시이며 AI·지도 경로 서비스는 연결되지 않았습니다. 가상 인물의 점수·동점 순번·경로는 예시입니다. 실제 사업의 선발·동점 규정은 별도로 적용해야 합니다.</p></details>';
+  function matchingPolicy(expanded = false) {
+    return (
+      '<details class="match-policy"' +
+      (expanded ? " open" : "") +
+      "><summary>배정 기준과 점수 안내</summary><p>배정 순서: 공식 선발 점수별 배정 인원 → 전체 배정 인원 → 전체 적합도</p><p>2회차부터는 기존 가배정 유지 여부를 적합도보다 우선합니다.</p><p>필수정보를 완성한 시니어의 필수 항목만으로 판정합니다.</p><p>적합도: 역량 · 직무 선호 · 희망 근무지역의 비교 점수 (예시)</p></details>"
+    );
   }
   function matchingScreen() {
     const f = matchingFlow(),
       d = state.drafts["ORG-07"] || {},
       stage = f.stage;
+    const typeButtons =
+      '<div class="match-type-tabs" role="group" aria-label="매칭할 일자리 유형">' +
+      JOB_TYPES.map(
+        (type) =>
+          `<button type="button" class="button${type === f.type ? " primary" : ""}" data-action="matchingType:${type}" aria-pressed="${type === f.type}">${type}</button>`,
+      ).join("") +
+      "</div>";
     const head =
-      intro(
-        "일괄 최적 매칭·결과",
-        f.round + "회차 · 공식 선발을 마친 인력의 배치안을 만듭니다.",
-      ) + matchSteps(stage);
-    if (stage === "setup")
-      return (
-        head +
-        notice(
-          "수락 대기·확정 배정은 유지합니다. 배치 가능으로 판정한 조합만 전체 가배정에 사용합니다.",
-        ) +
-        `<div class="split"><section>` +
-        box(
-          "<h3>대상 시니어</h3>" +
-            visibleProfiles()
-              .map((p) =>
-                p.agency.selection === "선발" &&
-                !activeProposal(p.id) &&
-                !p.agency.matchPaused
-                  ? check(
-                      esc(p.values.name) +
-                        " · 선발 " +
-                        (selectionScore(p) ?? "미등록") +
-                        "점 · 동점 순번 " +
-                        (tieOrder(p) ?? "미등록"),
-                      "match-senior-" + p.id,
-                      !state.matchSelection.length ||
-                        state.matchSelection.includes(p.id),
-                    )
-                  : row(
-                      esc(p.values.name),
-                      badge(
-                        activeProposal(p.id)
-                          ? assignmentStatus(p.id)
-                          : p.agency.matchPaused
-                            ? "배정 보류"
-                            : "미선발",
-                      ),
-                    ),
-              )
-              .join(""),
-        ) +
-        "</section><section>" +
-        box(
-          "<h3>잔여 정원이 있는 일자리</h3>" +
-            (selectedJobs()
-              .map((j) =>
-                check(
-                  esc(j.title) + " · " + remaining(j) + "명",
-                  "match-job-" + j.id,
-                  true,
-                ),
-              )
-              .join("") || "<p>잔여 정원이 없습니다.</p>"),
-        ) +
-        "</section></div>" +
-        matchingPolicy() +
-        actions(
-          action("필수조건 검사", "runMatch", "primary"),
-          go("선발 정보 관리", "ORG-02"),
-        )
-      );
+      intro("일괄 최적 매칭 결과") +
+      typeButtons +
+      '<p class="muted">' +
+      esc(f.type) +
+      " · " +
+      f.round +
+      "회차</p>" +
+      matchSteps(stage);
+    if (stage === "setup") return head + matchingSetupScreen();
     if (stage === "offered") {
       const proposals = state.proposals.filter((p) =>
           f.proposalIds.includes(p.id),
         ),
         expired = Date.now() >= new Date(f.deadline).getTime();
+      const page = matchPage(proposals, d["match-response-page"]);
       return (
         head +
         matchStats(
@@ -2962,144 +3802,66 @@ export function createAgencyWorkspace(root, options = {}) {
             proposals.filter((p) => p.status === status).length + "명",
           ]),
         ) +
-        notice(
-          "응답 기한: " +
-            esc(matchDate(f.deadline)) +
-            ". 미응답을 자동으로 거절 처리하지 않습니다. 수락 대기 정원도 계속 확보합니다.",
-        ) +
+        notice("응답 기한: " + esc(matchDate(f.deadline))) +
+        '<section id="match-responses" tabindex="-1">' +
         table(
           ["시니어", "제안 일자리", "응답", "응답 내용"],
-          proposals.map((p) => [
+          page.items.map((p) => [
             esc(state.profiles[p.seniorId]?.values.name),
             esc(p.jobSnapshot.title),
             badge(p.status),
             esc(
               p.status === "수락 대기"
                 ? "응답을 기다리고 있습니다."
-                : p.history.at(-1)?.note || "본인 수락",
+                : p.responseNote ||
+                    (p.status === "배정 확정" ? "본인 수락" : "사유 미등록"),
             ),
           ]),
         ) +
+        matchPager(page, "matchResponsePage", "명", "제안 응답") +
+        "</section>" +
         box(
-          "<h3>다음 회차 재배정</h3><p>미배정자와 거절한 인력, 잔여 정원을 대상으로 새 배치안을 만듭니다. 거절했던 조합은 제외하며 수락 대기·확정 배정은 보호합니다.</p>" +
+          "<h3>다음 회차 재배정</h3>" +
             (expired
               ? action("다음 회차 시작", "nextMatchRound", "primary")
-              : '<p class="muted">응답 기한이 지나면 다음 회차를 시작할 수 있습니다.</p>'),
+              : '<p class="muted">응답 기한 이후 시작 가능</p>'),
         ) +
         matchingPolicy()
       );
     }
     const stale = matchingIsStale();
-    const counts = ["FEASIBLE", "REVIEW", "INFEASIBLE"].map((status) => [
-      MATCH_LABELS[status] + " 조합",
-      f.candidates.filter((c) => c.status === status).length + "건",
-    ]);
-    const pairs = table(
-      ["시니어 → 일자리", "필수조건 판정", "판정 근거", "확인"],
-      f.candidates.map((c) => [
-        esc(state.profiles[c.seniorId]?.values.name) +
-          " → " +
-          esc(matchJobName(c.jobId)),
-        matchBadge(c.status),
-        esc(
-          (c.status === "INFEASIBLE"
-            ? c.blocked
-            : c.status === "REVIEW"
-              ? c.pending
-              : c.reasons
-          ).join(" · "),
-        ),
-        action("조건·추천 상세", "candidate:" + c.seniorId + ":" + c.jobId),
-      ]),
-    );
+    const overview = matchingOverview();
     const changed = stale
       ? notice(
           "프로필·일자리·응답 정보가 변경됐습니다. 전체 재계산 후 배치안을 다시 확인해 주세요.",
           "warn",
         ) + action("최신 정보로 전체 재계산", "recomputeMatch", "primary")
       : "";
-    if (stage === "checked")
+    if (stage === "checked") {
+      const groups = matchingPeopleGroups(),
+        counts = Object.entries(MATCH_PEOPLE_LABELS).map(([key, label]) => [
+          label,
+          groups[key].length + "명",
+        ]);
       return (
         head +
         changed +
         matchStats(counts) +
-        notice(
-          "확인 필요는 배치 불가와 다릅니다. 빠진 정보·통근 경로를 보완한 뒤 다시 계산할 수 있습니다.",
-        ) +
-        pairs +
+        matchingPeopleList("feasible", groups) +
+        matchingPeopleList("infeasible", groups) +
         matchingPolicy() +
         actions(
           action("전체 최적 가배정 계산", "optimizeMatch", "primary"),
           action("대상 다시 선택", "resetMatch"),
         )
       );
+    }
     const assigned = state.matchResults.filter((r) => r.jobId),
-      confirmed = assigned.filter(
-        (r) => f.decisions[r.seniorId] === "확인 완료",
-      ),
-      last = f.runs.at(-1),
-      previous = f.runs.at(-2);
-    let comparison = "";
-    if (previous)
-      comparison = box(
-        "<h3>직전 계산과 비교</h3>" +
-          row(
-            "가배정 인원",
-            previous.assigned + "명 → " + last.assigned + "명",
-          ) +
-          row("적합도 합계 (예시)", previous.fit + " → " + last.fit) +
-          row("변경된 배치", f.changes.length + "건") +
-          (f.changes.length
-            ? table(
-                ["시니어", "이전", "현재"],
-                f.changes.map((c) => [
-                  esc(state.profiles[c.seniorId]?.values.name),
-                  esc(matchJobName(c.before)),
-                  esc(matchJobName(c.after)),
-                ]),
-              )
-            : "<p>가배정 변경이 없습니다.</p>"),
-      );
-    const results = table(
-      [
-        "시니어 / 공식 순위",
-        "가배정 일자리",
-        "적합도 (예시)",
-        "배치안 상태",
-        "상세",
-      ],
-      state.matchResults.map((r) => {
-        const p = state.profiles[r.seniorId];
-        return [
-          esc(p?.values.name) +
-            "<br><small>선발 " +
-            (selectionScore(p) ?? "미등록") +
-            "점 · 동점 " +
-            (tieOrder(p) ?? "미등록") +
-            "순번</small>",
-          esc(matchJobName(r.jobId)) +
-            (r.reason ? '<p class="muted">' + esc(r.reason) + "</p>" : ""),
-          r.score === null ? "미평가" : r.score + " / 100",
-          badge(
-            r.jobId
-              ? f.decisions[r.seniorId] || "미확인"
-              : r.status === "REVIEW"
-                ? "추가 확인"
-                : "미배정",
-            r.jobId && !f.decisions[r.seniorId] ? "warn" : "",
-          ),
-          r.jobId
-            ? action("추천 상세", "candidate:" + r.seniorId + ":" + r.jobId)
-            : action("후보 확인", "recommend:" + r.seniorId),
-        ];
-      }),
-    );
+      confirmed = matchingPlanConfirmed();
     const controls =
       stage === "approved"
         ? box(
-            "<h3>배치안 승인 완료 · 일괄 제안</h3><p>" +
-              assigned.length +
-              "명에게 근무조건과 통근 안내를 전달합니다. 전송 시 정원을 확보하고 본인이 수락하면 확정됩니다.</p>" +
+            "<h3>배치안 승인 완료 · 일괄 제안</h3>" +
               field(
                 "응답 기한 (한국 시간)",
                 "match-deadline",
@@ -3118,54 +3880,58 @@ export function createAgencyWorkspace(root, options = {}) {
               ),
           )
         : box(
-            "<h3>전체 배치안 확인</h3><p>추천 상세에서 각 배치안을 확인해 주세요. 제외하거나 조건을 바꾸면 전체를 다시 계산하며, 이전 확인은 초기화됩니다.</p>" +
+            "<h3>전체 배치안 확인</h3>" +
               row(
-                "배치안 확인",
-                confirmed.length + " / " + assigned.length + "명",
+                "전체 배치안",
+                badge(
+                  confirmed ? "확인 완료" : "확인 전",
+                  confirmed ? "" : "warn",
+                ),
               ) +
-              action("전체 배치안 승인", "approveMatch", "primary"),
+              actions(
+                `<button type="button" class="button" data-action="confirmMatchPlan"${confirmed || stale || !assigned.length ? " disabled" : ""}>확인 완료</button>`,
+                `<button type="button" class="button primary" data-action="approveMatch"${!confirmed || !assigned.length ? " disabled" : ""}>전체 배치안 승인</button>`,
+              ),
           );
     return (
       head +
       changed +
-      matchStats([
-        ["가배정", assigned.length + "명"],
-        ["미배정", state.matchResults.length - assigned.length + "명"],
-        ["배치안 확인", confirmed.length + " / " + assigned.length],
-      ]) +
-      results +
-      comparison +
-      (stale ? "" : controls) +
-      '<details class="match-candidates"><summary>전체 후보 조합과 미배정 사유</summary>' +
-      matchStats(counts) +
-      pairs +
-      "</details>" +
+      matchingBatchSummary(overview) +
       matchingExclusions() +
-      matchingPolicy() +
+      matchingPolicy(true) +
+      controls +
       actions(
         action("전체 재계산", "recomputeMatch"),
         action("대상 다시 선택", "resetMatch"),
-      )
+      ) +
+      matchingDetails(overview)
     );
   }
   function matchingExclusions() {
-    const f = matchingFlow();
-
+    const f = matchingFlow(),
+      d = state.drafts["ORG-07"] || {},
+      page = matchPage(
+        f.exclusions.map((e, index) => ({ ...e, index })),
+        d["match-exclusion-page"],
+      );
     return !f.exclusions.length
       ? ""
-      : '<details class="match-candidates"><summary>제외한 조합 ' +
+      : '<details class="match-candidates" id="match-exclusions" tabindex="-1"' +
+          (d["match-exclusion-page"] ? " open" : "") +
+          "><summary>제외한 조합 " +
           f.exclusions.length +
           "건</summary>" +
           table(
             ["조합", "사유", "변경"],
-            f.exclusions.map((e, i) => [
+            page.items.map((e) => [
               esc(state.profiles[e.seniorId]?.values.name) +
                 " → " +
                 esc(matchJobName(e.jobId)),
               esc(e.category + " · " + e.reason),
-              action("제외 해제·재계산", "restoreMatch:" + i),
+              action("제외 해제·재계산", "restoreMatch:" + e.index),
             ]),
           ) +
+          matchPager(page, "matchExclusionPage", "건", "제외한 조합") +
           "</details>";
   }
   function recommendation() {
@@ -3176,30 +3942,31 @@ export function createAgencyWorkspace(root, options = {}) {
         (j) => j.id === (state.selectedMatchJob || r?.jobId),
       ),
       options = f.candidates.filter((c) => c.seniorId === p.id);
-    if (!job)
+    if (!job) {
+      const page = matchPage(
+        options,
+        (state.drafts["ORG-08"] || {})["candidate-page"],
+      );
       return (
-        intro(
-          esc(p.values.name) + " · 후보 조합",
-          "배치 가능한 일자리와 확인할 조건을 살펴봅니다.",
-        ) +
+        intro(esc(p.values.name) + " · 후보 조합") +
+        '<section id="match-person-candidates" tabindex="-1">' +
         (options.length
           ? table(
               ["일자리", "필수조건", "사유", "상세"],
-              options.map((c) => [
+              page.items.map((c) => [
                 esc(matchJobName(c.jobId)),
                 matchBadge(c.status),
-                esc(
-                  [...c.blocked, ...c.pending].join(" · ") ||
-                    "잔여 정원·공식 우선순위로 비교",
-                ),
+                esc(c.blocked.join(" · ") || "잔여 정원·공식 우선순위로 비교"),
                 action("상세", "candidate:" + p.id + ":" + c.jobId),
               ]),
-            )
+            ) + matchPager(page, "candidatePage", "곳", "후보 일자리")
           : notice(
               "일괄 매칭에서 대상과 일자리를 선택한 뒤 필수조건을 검사해 주세요.",
             )) +
+        "</section>" +
         go("일괄 매칭으로", "ORG-07")
       );
+    }
     const c = evaluateMatch(p, job),
       d = state.drafts["ORG-08"] || {},
       active = activeProposal(p.id),
@@ -3208,32 +3975,30 @@ export function createAgencyWorkspace(root, options = {}) {
         f.ids.includes(p.id) &&
         f.jobIds.includes(job.id) &&
         !active;
-    const route = c.commute.route,
-      held = (f.holds || []).find(
-        (h) => h.seniorId === p.id && h.jobId === job.id,
+    if (c.status === "EXCLUDED")
+      return (
+        intro(esc(p.values.name) + " · 매칭 대상 제외") +
+        notice(esc(c.blocked.join(" · "))) +
+        go("대상 선택으로", "ORG-07")
       );
     const scores = box(
       "<h3>공식 선발과 적합도</h3>" +
         row("공식 선발 점수", String(selectionScore(p) ?? "미등록")) +
-        row("사전 등록 동점 순번", String(tieOrder(p) ?? "미등록")) +
         row("적합도 (예시)", c.score === null ? "미평가" : c.score + " / 100") +
         table(
           ["구성", "기준 가중치", "점수"],
           FIT_PARTS.map(([key, label, weight]) => [
             label,
-            Math.round(weight * 100) + "%",
+            Math.round(
+              (weight / FIT_PARTS.reduce((sum, [, , w]) => sum + w, 0)) * 1000,
+            ) /
+              10 +
+              "%",
             c.components[key] === null || c.components[key] === undefined
               ? "미평가"
               : c.components[key] + " / 100",
           ]),
-        ) +
-        '<p class="muted">' +
-        (c.status !== "FEASIBLE"
-          ? "배치 가능한 조합에만 적합도를 계산합니다."
-          : c.partial
-            ? "빠진 항목은 0점 처리하지 않고 확인된 항목의 가중치를 다시 나눠 계산한 임시 점수입니다."
-            : "배치 가능한 조합 사이의 상대적 적합도입니다.") +
-        "</p>",
+        ),
     );
     const reasons = box(
       "<h3>추천 근거</h3>" +
@@ -3242,149 +4007,33 @@ export function createAgencyWorkspace(root, options = {}) {
           ? "<p>경험·수행 업무의 공통 표현: " +
             esc(c.evidence.join(" · ")) +
             "</p>"
-          : "<p>시연 점수는 입력 문구의 겹침과 선호·통근조건을 사용합니다. 실제 경력의 의미를 분석한 AI 결과는 아닙니다.</p>") +
-        row(
-          "본인 관심",
-          p.id === SELF_ID && state.interests[job.id]
-            ? "관심 등록"
-            : "등록 없음",
-        ),
+          : ""),
     );
-    const commute = box(
-      "<h3>통근 경로</h3>" +
-        row("출발지", esc(p.values.address || "미입력")) +
-        row("근무지", esc(job.place || "상세 주소 미입력")) +
-        (route
-          ? row(
-              "교통수단·예상시간",
-              esc(route.mode) + " · " + route.minutes + "분",
+    const controls = editable
+      ? box(
+          "<h3>조합 제외</h3>" +
+            select(
+              "처리 사유",
+              "match-reason-category",
+              [
+                "선택해 주세요",
+                "근무 일정",
+                "직무 수행조건",
+                "지원 환경",
+                "참여 의사",
+                "기타",
+              ],
+              d["match-reason-category"],
             ) +
-            row("연속 보행", route.walkMinutes + "분") +
-            row(
-              "계단 / 경사로",
-              (route.stairs === true
-                ? "있음"
-                : route.stairs === false
-                  ? "없음"
-                  : "미확인") +
-                " / " +
-                (route.slope === true
-                  ? "있음"
-                  : route.slope === false
-                    ? "없음"
-                    : "미확인"),
-            ) +
-            row("경로 출처", esc(route.source || "미등록"))
-          : "<p>확인된 경로가 없습니다. 지역이 같다는 이유만으로 통근 가능 처리하지 않습니다.</p>") +
-        row("본인 허용 통근시간", esc(p.values.commute || "미입력")) +
-        matchBadge(c.commute.status),
-    );
-    let controls = "";
-    if (editable) {
-      if (
-        r?.jobId === job.id &&
-        c.status === "FEASIBLE" &&
-        f.stage !== "checked"
-      )
-        controls += box(
-          "<h3>이 배치안 확인</h3><p>필수조건과 추천 근거를 확인한 후 전체 배치안에 반영합니다.</p>" +
-            action(
-              f.decisions[p.id] === "확인 완료"
-                ? "배치안 확인 완료"
-                : "이 배치안 확인 완료",
-              "confirmMatch",
-              "primary",
-            ),
-        );
-      controls += box(
-        "<h3>조합 제외·추가 확인</h3>" +
-          select(
-            "처리 사유",
-            "match-reason-category",
-            [
-              "선택해 주세요",
-              "통근 경로",
-              "근무 일정",
-              "직무 수행조건",
-              "지원 환경",
-              "참여 의사",
-              "기타",
-            ],
-            d["match-reason-category"],
-          ) +
-          area("구체적인 사유", "match-reason", d["match-reason"] || "") +
-          actions(
+            area("구체적인 사유", "match-reason", d["match-reason"] || "") +
             action("이 조합 제외·전체 재계산", "excludeMatch"),
-            held
-              ? action("추가 정보 반영 완료·재계산", "resolveMatchInfo")
-              : action("추가 확인 필요·전체 재계산", "holdMatch"),
-          ) +
-          '<p class="muted">특정 인재를 다른 자리로 강제 배정하지 않고, 조건을 반영해 전체 최적안을 다시 구합니다.</p>',
-      );
-      controls +=
-        '<details class="match-candidates"><summary>통근 경로 자료 입력·변경</summary><p>지도 서비스 대신 확인한 경로를 직접 기록합니다. 가상 예시를 입력하면 출처에 표시해 주세요.</p><div class="fields">' +
-        select(
-          "교통수단",
-          "route-mode",
-          ["선택해 주세요", ...(fieldByKey("transport")?.options || [])],
-          d["route-mode"] || route?.mode,
-        ) +
-        field(
-          "총 이동시간 (분)",
-          "route-minutes",
-          d["route-minutes"] ?? route?.minutes ?? "",
-          "number",
-        ) +
-        field(
-          "최장 연속 보행시간 (분)",
-          "route-walking",
-          d["route-walking"] ?? route?.walkMinutes ?? "",
-          "number",
-        ) +
-        select(
-          "계단 포함",
-          "route-stairs",
-          ["미확인", "없음", "있음"],
-          d["route-stairs"] ||
-            (route?.stairs === true
-              ? "있음"
-              : route?.stairs === false
-                ? "없음"
-                : "미확인"),
-        ) +
-        select(
-          "경사로 포함",
-          "route-slope",
-          ["미확인", "없음", "있음"],
-          d["route-slope"] ||
-            (route?.slope === true
-              ? "있음"
-              : route?.slope === false
-                ? "없음"
-                : "미확인"),
-        ) +
-        "</div>" +
-        field(
-          "경로 출처·확인 내용",
-          "route-source",
-          d["route-source"] || route?.source || "",
-        ) +
-        check(
-          "본인이 기재한 통근 제약을 반영한 경로입니다",
-          "route-constraints",
-          d["route-constraints"] ?? route?.constraintsAddressed ?? false,
-        ) +
-        action("경로 저장·전체 재계산", "saveMatchRoute") +
-        "</details>";
-    }
+        )
+      : "";
     return (
-      intro(
-        esc(p.values.name) + " → " + esc(job.title),
-        "필수조건 판정과 추천 근거를 확인합니다.",
-      ) +
+      intro(esc(p.values.name) + " → " + esc(job.title)) +
       matchBadge(c.status) +
       (active
-        ? notice("현재 " + active.status + "인 제안은 보호됩니다.")
+        ? badge(active.status)
         : matchingIsStale()
           ? notice("정보가 변경됐습니다. 전체 재계산이 필요합니다.", "warn")
           : "") +
@@ -3396,7 +4045,7 @@ export function createAgencyWorkspace(root, options = {}) {
           esc(x.detail),
         ]),
       ) +
-      `<div class="split"><section>${scores}</section><section>${reasons}${commute}</section></div>` +
+      `<div class="split"><section>${scores}</section><section>${reasons}</section></div>` +
       controls +
       matchingPolicy() +
       actions(
@@ -3408,7 +4057,184 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function handleMatching(name, d) {
     const f = matchingFlow();
-
+    if (/^(matchResponsePage|matchExclusionPage|candidatePage):/.test(name)) {
+      const [command, value] = name.split(":"),
+        config = {
+          matchResponsePage: [
+            "ORG-07",
+            "match-response-page",
+            "match-responses",
+            ["offered"],
+          ],
+          matchExclusionPage: [
+            "ORG-07",
+            "match-exclusion-page",
+            "match-exclusions",
+            ["result", "approved"],
+          ],
+          candidatePage: [
+            "ORG-08",
+            "candidate-page",
+            "match-person-candidates",
+            ["checked", "result", "approved", "offered"],
+          ],
+        }[command];
+      if (current !== config[0] || !config[3].includes(f.stage)) return true;
+      state.drafts[current] = {
+        ...state.drafts[current],
+        ...d,
+        [config[1]]: Number(value) || 1,
+      };
+      render();
+      const target = elementById(config[2]);
+      target?.scrollIntoView?.({ block: "start" });
+      target?.focus?.({ preventScroll: true });
+      return true;
+    }
+    if (name.startsWith("matchPersonJobsPage:")) {
+      if (current !== "ORG-07" || f.stage !== "checked") return true;
+      const [, kind, encoded, value] = name.split(":");
+      if (!Object.hasOwn(MATCH_PEOPLE_LABELS, kind)) return true;
+      let id;
+      try {
+        id = decodeURIComponent(encoded);
+      } catch {
+        return true;
+      }
+      const prefix = "match-people-" + kind + "-",
+        draft = { ...state.drafts["ORG-07"], ...d };
+      if (
+        !matchingPeoplePage(kind, draft).items.some(
+          (person) => person.seniorId === id,
+        ) ||
+        !draft[prefix + "open"]?.includes(id)
+      )
+        return true;
+      draft[prefix + "jobs-page-" + id] = Number(value) || 1;
+      state.drafts["ORG-07"] = draft;
+      render();
+      const target = elementById("match-person-" + kind + "-" + id);
+      target?.scrollIntoView?.({ block: "start" });
+      return true;
+    }
+    if (name.startsWith("matchingType:")) {
+      if (current !== "ORG-07") return true;
+      const type = name.slice("matchingType:".length);
+      if (!JOB_TYPES.includes(type) || type === f.type) return true;
+      const before = clone(state);
+      switchMatchingType(type, { ...state.drafts["ORG-07"], ...d });
+      if (!save()) {
+        state = before;
+        toast("저장하지 못했습니다. 다시 시도해 주세요.");
+      }
+      render();
+      return true;
+    }
+    if (
+      /^(filterMatchPeople|resetMatchPeople|matchPeoplePage|toggleMatchPerson):/.test(
+        name,
+      )
+    ) {
+      if (current !== "ORG-07" || f.stage !== "checked") return true;
+      const [command, kind, value] = name.split(":");
+      if (!Object.hasOwn(MATCH_PEOPLE_LABELS, kind)) return true;
+      const prefix = "match-people-" + kind + "-",
+        draft = { ...state.drafts["ORG-07"], ...d };
+      let id;
+      if (command === "toggleMatchPerson") {
+        try {
+          id = decodeURIComponent(value);
+        } catch {
+          return true;
+        }
+        if (
+          !matchingPeoplePage(kind, draft).items.some(
+            (person) => person.seniorId === id,
+          )
+        )
+          return true;
+        const expanded = new Set(
+          Array.isArray(draft[prefix + "open"]) ? draft[prefix + "open"] : [],
+        );
+        if (expanded.has(id)) expanded.delete(id);
+        else expanded.add(id);
+        draft[prefix + "open"] = [...expanded];
+      } else {
+        draft[prefix + "page"] =
+          command === "matchPeoplePage" ? Number(value) || 1 : 1;
+        if (command === "resetMatchPeople") draft[prefix + "query"] = "";
+      }
+      state.drafts["ORG-07"] = draft;
+      render();
+      const target = elementById(
+        command === "toggleMatchPerson"
+          ? "match-person-toggle-" + kind + "-" + id
+          : "match-people-" + kind,
+      );
+      if (command !== "toggleMatchPerson")
+        target?.scrollIntoView?.({ block: "start" });
+      target?.focus?.({ preventScroll: true });
+      return true;
+    }
+    if (
+      [
+        "toggleMatchDetails",
+        "filterMatchDetails",
+        "resetMatchFilters",
+      ].includes(name) ||
+      /^(matchGroup|matchJob|matchView|matchPage|matchJobPage):/.test(name)
+    ) {
+      if (current !== "ORG-07" || !["result", "approved"].includes(f.stage))
+        return true;
+      const draft = (state.drafts["ORG-07"] = {
+          ...state.drafts["ORG-07"],
+          ...d,
+        }),
+        [command, value] = name.split(":");
+      if (name === "toggleMatchDetails")
+        draft["match-detail-open"] = !(Object.hasOwn(draft, "match-detail-open")
+          ? draft["match-detail-open"]
+          : false);
+      else if (command === "matchPage")
+        draft["match-page"] = Number(value) || 1;
+      else if (command === "matchJobPage")
+        draft["match-job-page"] = Number(value) || 1;
+      else {
+        draft["match-detail-open"] = true;
+        draft["match-page"] = 1;
+        if (
+          name === "resetMatchFilters" ||
+          command === "matchGroup" ||
+          command === "matchJob" ||
+          (command === "matchView" && value === "all-candidates")
+        ) {
+          draft["match-group"] = "all";
+          draft["match-job-filter"] = "all";
+          draft["match-query"] = "";
+          draft["match-condition"] = "all";
+        }
+        if (command === "matchGroup") {
+          draft["match-group"] = value;
+          draft["match-view"] = "results";
+        }
+        if (command === "matchJob") {
+          draft["match-job-filter"] = value;
+          draft["match-group"] = "assigned";
+          draft["match-view"] = "results";
+        }
+        if (command === "matchView")
+          draft["match-view"] = ["candidates", "all-candidates"].includes(value)
+            ? "candidates"
+            : "results";
+      }
+      render();
+      const target = elementById(
+        command === "matchJobPage" ? "match-jobs" : "match-roster",
+      );
+      target?.scrollIntoView?.({ block: "start" });
+      target?.focus?.({ preventScroll: true });
+      return true;
+    }
     const persist = (before) => {
       if (save()) return true;
       state = before;
@@ -3418,6 +4244,72 @@ export function createAgencyWorkspace(root, options = {}) {
       );
       return false;
     };
+    if (
+      [
+        "filterMatchSetup",
+        "resetMatchSetupFilters",
+        "filterMatchSetupJobs",
+        "resetMatchSetupJobFilters",
+      ].includes(name) ||
+      name.startsWith("matchSetupPage:") ||
+      name.startsWith("matchSetupJobPage:")
+    ) {
+      if (current !== "ORG-07" || f.stage !== "setup") return true;
+      const jobs =
+          ["filterMatchSetupJobs", "resetMatchSetupJobFilters"].includes(
+            name,
+          ) || name.startsWith("matchSetupJobPage:"),
+        pageKey = jobs ? "match-work-page" : "match-pick-page";
+      const before = clone(state),
+        draft = captureMatchingSetup({ ...state.drafts["ORG-07"], ...d });
+      draft[pageKey] = name.startsWith(
+        jobs ? "matchSetupJobPage:" : "matchSetupPage:",
+      )
+        ? Number(name.split(":")[1]) || 1
+        : 1;
+      if (name === "resetMatchSetupFilters") draft["match-pick-query"] = "";
+      if (name === "resetMatchSetupJobFilters") draft["match-work-query"] = "";
+      state.drafts["ORG-07"] = draft;
+      if (persist(before)) {
+        render();
+        const target = elementById(
+          jobs ? "match-setup-jobs" : "match-setup-people",
+        );
+        target?.scrollIntoView?.({ block: "start" });
+        target?.focus?.({ preventScroll: true });
+      }
+      return true;
+    }
+    if (["selectAllMatchJobs", "clearAllMatchJobs"].includes(name)) {
+      if (current !== "ORG-07" || f.stage !== "setup") return true;
+      const available = new Set(matchingJobs().map((j) => j.id));
+      if (!available.size) return true;
+      const before = clone(state),
+        draft = captureMatchingSetup({ ...state.drafts["ORG-07"], ...d });
+      for (const job of state.jobs)
+        draft["match-job-" + job.id] =
+          name === "selectAllMatchJobs" && available.has(job.id);
+      state.drafts["ORG-07"] = draft;
+      if (persist(before)) render();
+      return true;
+    }
+    if (["selectAllMatchSeniors", "clearAllMatchSeniors"].includes(name)) {
+      if (current !== "ORG-07" || f.stage !== "setup") return true;
+      const ids = matchingProfiles()
+        .filter(matchingSeniorSelectable)
+        .map((p) => p.id);
+      if (!ids.length) return true;
+      const before = clone(state),
+        draft = { ...state.drafts["ORG-07"], ...d };
+      for (const key of Object.keys(draft))
+        if (key.startsWith("match-senior-")) delete draft[key];
+      for (const id of ids)
+        draft["match-senior-" + id] = name === "selectAllMatchSeniors";
+      state.drafts["ORG-07"] = draft;
+      state.matchSelection = name === "selectAllMatchSeniors" ? ids : [];
+      if (persist(before)) render();
+      return true;
+    }
     if (name.startsWith("candidate:")) {
       const [, seniorId, jobId] = name.split(":");
       state.selectedSenior = seniorId;
@@ -3447,14 +4339,11 @@ export function createAgencyWorkspace(root, options = {}) {
       "optimizeMatch",
       "recomputeMatch",
       "resetMatch",
-      "confirmMatch",
+      "confirmMatchPlan",
       "approveMatch",
       "sendMatchOffers",
       "nextMatchRound",
       "excludeMatch",
-      "holdMatch",
-      "resolveMatchInfo",
-      "saveMatchRoute",
       "adjustMatch",
       "sendProposal",
       "saveMatch",
@@ -3469,24 +4358,49 @@ export function createAgencyWorkspace(root, options = {}) {
     const before = clone(state);
     let error = "";
     if (name === "runMatch") {
-      const ids = Object.keys(d)
-          .filter((k) => k.startsWith("match-senior-") && d[k])
+      const draft = { ...state.drafts["ORG-07"], ...d },
+        eligible = new Set(
+          matchingProfiles()
+            .filter(matchingSeniorSelectable)
+            .map((p) => p.id),
+        ),
+        available = new Set(matchingJobs().map((j) => j.id));
+      const ids = Object.keys(draft)
+          .filter(
+            (k) =>
+              k.startsWith("match-senior-") &&
+              draft[k] &&
+              eligible.has(k.slice(13)),
+          )
           .map((k) => k.slice(13)),
-        jobs = Object.keys(d)
-          .filter((k) => k.startsWith("match-job-") && d[k])
+        jobs = Object.keys(draft)
+          .filter(
+            (k) =>
+              k.startsWith("match-job-") &&
+              draft[k] &&
+              available.has(k.slice(10)),
+          )
           .map((k) => k.slice(10));
       if (!ids.length || !jobs.length)
         error = "시니어와 일자리를 각각 선택해 주세요.";
-      else prepareMatching(ids, jobs);
+      else {
+        state.matchSelection = ids;
+        prepareMatching(ids, jobs);
+      }
     } else if (name === "optimizeMatch") error = computeMatching();
     else if (name === "recomputeMatch")
       error = recomputeMatching("조건 변경·전체 재계산");
     else if (name === "resetMatch") {
       f.stage = "setup";
-      f.decisions = {};
+      f.planConfirmed = false;
       state.match = "setup";
       state.drafts["ORG-07"] = {};
-    } else if (name === "approveMatch") error = approveMatching();
+    } else if (name === "confirmMatchPlan")
+      error =
+        current === "ORG-07"
+          ? confirmMatchingPlan()
+          : "가배정 결과에서 전체 배치안을 확인해 주세요.";
+    else if (name === "approveMatch") error = approveMatching();
     else if (name === "sendMatchOffers")
       error = sendMatchingOffers(d["match-deadline"], d["match-note"]);
     else if (name === "nextMatchRound") error = nextMatchingRound();
@@ -3508,68 +4422,10 @@ export function createAgencyWorkspace(root, options = {}) {
         error = "필수조건 검사 후 후보 조합을 선택해 주세요.";
       else if (activeProposal(p.id))
         error = "수락 대기·확정 배정은 변경할 수 없습니다.";
-      else if (name === "confirmMatch") {
-        error = matchingReady();
-        if (
-          !error &&
-          (!state.matchResults.some(
-            (r) => r.seniorId === p.id && r.jobId === jobId,
-          ) ||
-            evaluateMatch(p, job).status !== "FEASIBLE")
-        )
-          error = "현재 배치 가능한 가배정만 확인할 수 있습니다.";
-        if (!error) {
-          f.decisions[p.id] = "확인 완료";
-          state.drafts["ORG-08"] = {};
-          if (!persist(before)) return true;
-          navigate("ORG-07", true);
-          return true;
-        }
-      } else if (name === "saveMatchRoute") {
-        const mode = d["route-mode"],
-          minutes = Number(d["route-minutes"]),
-          walkMinutes = Number(d["route-walking"]);
-        if (
-          !fieldByKey("transport").options.includes(mode) ||
-          !String(d["route-minutes"] ?? "").trim() ||
-          !String(d["route-walking"] ?? "").trim() ||
-          !Number.isFinite(minutes) ||
-          minutes <= 0 ||
-          !Number.isFinite(walkMinutes) ||
-          walkMinutes < 0 ||
-          walkMinutes > minutes ||
-          !d["route-source"]?.trim()
-        )
-          error = "교통수단·이동시간·보행시간과 경로 출처를 입력해 주세요.";
-        else {
-          p.commuteEstimates ||= {};
-          p.commuteEstimates[jobId] = [
-            {
-              mode,
-              minutes,
-              walkMinutes,
-              stairs:
-                d["route-stairs"] === "미확인"
-                  ? null
-                  : d["route-stairs"] === "있음",
-              slope:
-                d["route-slope"] === "미확인"
-                  ? null
-                  : d["route-slope"] === "있음",
-              source: d["route-source"].trim(),
-              constraintsAddressed: !!d["route-constraints"],
-              at: timestamp(),
-              context: commuteContext(p, job),
-            },
-          ];
-          error = recomputeMatching("통근 경로 변경");
-          state.drafts["ORG-08"] = {};
-        }
-      } else {
+      else {
         if (
           !d["match-reason"]?.trim() ||
           ![
-            "통근 경로",
             "근무 일정",
             "직무 수행조건",
             "지원 환경",
@@ -3586,28 +4442,12 @@ export function createAgencyWorkspace(root, options = {}) {
             reason: d["match-reason"].trim(),
             at: timestamp(),
           };
-          f.holds ||= [];
-          if (name === "resolveMatchInfo") {
-            f.holds = f.holds.filter(
-              (h) => h.seniorId !== p.id || h.jobId !== jobId,
-            );
-            f.infoHistory ||= [];
-            f.infoHistory.push(record);
-          } else {
-            const list = name === "excludeMatch" ? f.exclusions : f.holds;
-            const existing = list.findIndex(
-              (e) => e.seniorId === p.id && e.jobId === jobId,
-            );
-            if (existing >= 0) list[existing] = record;
-            else list.push(record);
-          }
-          error = recomputeMatching(
-            name === "excludeMatch"
-              ? "기관 배치 제외"
-              : name === "holdMatch"
-                ? "추가 정보 확인 대기"
-                : "추가 정보 반영",
+          const existing = f.exclusions.findIndex(
+            (e) => e.seniorId === p.id && e.jobId === jobId,
           );
+          if (existing >= 0) f.exclusions[existing] = record;
+          else f.exclusions.push(record);
+          error = recomputeMatching("기관 배치 제외");
           state.drafts["ORG-08"] = {};
           if (!error) {
             if (!persist(before)) return true;
@@ -3653,7 +4493,7 @@ export function createAgencyWorkspace(root, options = {}) {
       intro("오늘 확인할 업무", "대전중구시니어클럽") +
       `<div class="stats">${agencyStats()}</div><div class="split"><section>` +
       box(
-        "<h3>일괄 매칭과 배정 제안</h3><p>선발된 인력과 확보된 일자리의 조건을 비교해 제안하고, 시니어가 수락하면 배정이 확정됩니다.</p>" +
+        "<h3>일괄 매칭과 배정 제안</h3>" +
           go("매칭 시작하기", "ORG-07", "primary"),
         "soft",
       ) +
@@ -3672,7 +4512,7 @@ export function createAgencyWorkspace(root, options = {}) {
       ) +
       "</section><section>" +
       box(
-        "<h3>민간 수요처 문의</h3><p>접수된 문의와 처리 현황을 확인합니다.</p>" +
+        "<h3>민간 수요처 문의</h3>" +
           inquirySummary(true) +
           action("전체 문의 관리", "inquiries:전체"),
       ) +
@@ -3680,66 +4520,40 @@ export function createAgencyWorkspace(root, options = {}) {
     );
   }
   function agencyList() {
-    const d = state.drafts["ORG-02"] || {};
-    const list = visibleProfiles().filter(
-      (p) =>
-        (p.values.name + " " + p.values.tasks).includes(
-          d["senior-query"] || "",
-        ) &&
-        (!d.selection ||
-          d.selection === "전체" ||
-          p.agency.selection === d.selection) &&
-        (!d.assignmentStatus ||
-          d.assignmentStatus === "전체" ||
-          assignmentStatus(p.id) === d.assignmentStatus) &&
-        (!d.profileStatus ||
-          d.profileStatus === "전체" ||
-          (d.profileStatus === "작성 완료"
-            ? personalProgress(p).complete
-            : !personalProgress(p).complete)),
-    );
+    const d = state.drafts["ORG-02"] || {},
+      page = agencyListPage(d);
     return (
-      intro(
-        "시니어 인력풀",
-        "프로필 작성·공식 선발·배정 상태를 구분해 관리합니다.",
-      ) +
-      `<div class="fields">${field("이름·경력 검색", "senior-query", d["senior-query"] || "")}${select("공식 선발 상태", "selection", ["전체", "선발", "심사", "대기", "탈락"], d.selection)}${select("프로필 작성 상태", "profileStatus", ["전체", "작성 완료", "작성 중"], d.profileStatus)}${select("배정 상태", "assignmentStatus", ["전체", "배정 확정", "수락 대기", "미배정"], d.assignmentStatus)}</div>` +
-      action("조건으로 조회", "searchSeniors") +
-      (state.scenario === "empty" || !list.length
-        ? '<div class="empty">검색 결과가 없습니다.</div>'
-        : table(
+      intro("시니어 인력풀") +
+      `<div class="fields">${field("이름·경력 검색", "senior-query", d["senior-query"] || "")}${select("참여 가능 유형", "participation-type", ["전체", ...JOB_TYPES, "-"], d["participation-type"] || "전체")}${select("공식 선발 상태", "selection", ["전체", "선발", "심사", "대기", "탈락"], d.selection)}${select("프로필 작성 상태", "profileStatus", ["전체", "작성 완료", "작성 중"], d.profileStatus)}${select("배정 상태", "assignmentStatus", ["전체", "배정 확정", "수락 대기", "미배정"], d.assignmentStatus)}</div>` +
+      action("시니어 조회", "searchSeniors") +
+      '<section id="senior-pool-roster" tabindex="-1">' +
+      (page.items.length
+        ? table(
             [
-              "재매칭 선택",
               "시니어",
+              "참여 가능 유형",
               "경험·희망",
               "공식 선발",
               "프로필 작성",
               "배정 상태",
               "상세",
             ],
-            list.map((p) => [
-              activeProposal(p.id)
-                ? "—"
-                : check(
-                    "선택",
-                    "rematch-" + p.id,
-                    state.matchSelection.includes(p.id),
-                  ),
+            page.items.map((p) => [
               esc(p.values.name),
+              esc(participationTypeLabel(p)),
               esc(p.values.role || p.values.tasks || "작성 중"),
               p.agency.selection,
               badge(
-                personalProgress(p).complete ? "작성 완료" : "작성 중",
-                personalProgress(p).complete ? "" : "warn",
+                profileRegistrationComplete(p) ? "작성 완료" : "작성 중",
+                profileRegistrationComplete(p) ? "" : "warn",
               ),
               badge(assignmentStatus(p.id)),
               action("열람", "senior:" + p.id),
             ]),
-          )) +
-      actions(
-        action("선택한 미배정 인력 재매칭", "chooseRematch", "primary"),
-        go("일괄 매칭", "ORG-07"),
-      )
+          )
+        : '<div class="empty">검색 결과가 없습니다.</div>') +
+      matchPager(page, "seniorPoolPage") +
+      "</section>"
     );
   }
   function agencyProfile() {
@@ -3750,6 +4564,7 @@ export function createAgencyWorkspace(root, options = {}) {
       body =
         box(
           "<h3>경력·경험·희망조건</h3>" +
+            row("참여 가능 유형", esc(participationTypeLabel(p))) +
             [
               "name",
               "role",
@@ -3798,29 +4613,22 @@ export function createAgencyWorkspace(root, options = {}) {
           p.agency.selection,
         ) +
         box(
-          "<h3>배정 우선순위</h3><p>공식 선발 결과의 점수와 사전에 정한 동점 순번을 기록합니다. 적합도 점수와는 별개입니다.</p>" +
+          "<h3>배정 우선순위</h3>" +
             field(
               "공식 선발 점수",
               "selection-score",
               p.agency.selectionScore ?? "",
               "number",
-            ) +
-            field(
-              "동점 처리 순번 (1부터)",
-              "tie-rank",
-              p.agency.tieRank ?? "",
-              "number",
             ),
         ) +
         `<div class="fields">${ADMIN_FIELDS.map((label, i) => field(label + " (해당 시)", "admin-" + i, p.agency.details[i] || "")).join("")}</div>`;
-    else if (state.orgTab === "제출서류·출처")
+    else if (state.orgTab === "제출서류·출처") {
+      const page = agencyDocumentsPage();
       body =
         table(
           ["정보", "출처", "본인 확인"],
           Object.entries(p.meta)
-            .sort(([a], [b]) =>
-              a === "privacy" ? 1 : b === "privacy" ? -1 : 0,
-            )
+            .sort(([a], [b]) => (a === "privacy") - (b === "privacy"))
             .map(([k, m]) => [
               esc(fieldByKey(k)?.label || k),
               esc(m.source),
@@ -3829,79 +4637,52 @@ export function createAgencyWorkspace(root, options = {}) {
         ) +
         box(
           "<h3>제출서류</h3>" +
-            p.documents
+            page.items
               .map((doc) =>
                 row(esc(doc.type) + " · " + esc(doc.name), badge(doc.status)),
               )
               .join("") +
-            (p.documents.length ? "" : "<p>제출한 서류가 없습니다.</p>"),
-        ) +
-        historyView(p);
-    else body = proposalHistory(p.id);
+            (page.total
+              ? page.pages > 1
+                ? matchPager(page, "agencyDocumentPage", "건", "제출서류")
+                : ""
+              : "<p>제출한 서류가 없습니다.</p>"),
+        );
+    } else body = box("<p>확인할 정보 탭을 선택해 주세요.</p>");
     return (
-      intro(
-        esc(v.name || "작성 중인 시니어") + " · 상세",
-        p.id + " · 본인 프로필과 연결된 정보",
-      ) +
+      intro(esc(v.name || "작성 중인 시니어") + " · 상세", p.id) +
       tabs(
         "orgTab",
-        ["업무 프로필", "수행조건", "행정·선발", "제출서류·출처", "배정 이력"],
+        ["업무 프로필", "수행조건", "행정·선발", "제출서류·출처"],
         state.orgTab,
       ) +
-      (profilePreview
-        ? notice("미완료 화면 예시입니다. 실제 프로필은 변경되지 않습니다.")
-        : "") +
       body +
-      (state.orgTab === "업무 프로필"
-        ? actions(
-            action(
-              profilePreview
-                ? "실제 프로필로 돌아가기"
-                : "미완료 화면 예시 보기",
-              profilePreview ? "closeProfilePreview" : "previewIncomplete",
-              "quiet",
-            ),
-          )
-        : "") +
       actions(
-        ...(state.orgTab === "행정·선발" && !profilePreview
+        ...(state.orgTab === "행정·선발"
           ? [action("행정·선발 정보 저장", "saveAdministration", "primary")]
           : []),
         go("인력풀로", "ORG-02", "quiet"),
       )
     );
   }
-  function proposalHistory(id) {
-    const rows = state.proposals.filter((p) => p.seniorId === id);
-    return box(
-      "<h3>제안·응답 이력</h3>" +
-        (!rows.length
-          ? "<p>아직 배정 제안이 없습니다.</p>"
-          : rows
-              .map(
-                (p) =>
-                  `<h3>${esc(p.jobSnapshot.title)}</h3>` +
-                  badge(p.status) +
-                  historyView({ history: p.history }),
-              )
-              .join("")),
-    );
-  }
+
   function agencyJobs() {
-    const d = state.drafts["ORG-04"] || {};
-    const jobs = state.jobs.filter((j) =>
-      (j.title + j.tasks).includes(d["org-job-query"] || ""),
-    );
+    const d = state.drafts["ORG-04"] || {},
+      capacityFilter = d["org-job-remaining"] || "전체",
+      page = agencyJobsPage(d);
+    const filters = `<div class="fields job-pool-filters">${field("일자리·업무 검색", "org-job-query", d["org-job-query"] || "")}${select("일자리 유형", "org-job-type", ["전체", ...JOB_TYPES], d["org-job-type"] || "전체")}${select("남은 인원", "org-job-remaining", ["전체", "있음", "없음"], capacityFilter)}</div>`;
     return (
-      intro("일자리풀", "수락 대기 중인 제안도 정원을 확보합니다.") +
+      intro("일자리풀") +
       actions(action("새 일자리 등록", "newJob", "primary")) +
-      field("일자리·업무 검색", "org-job-query", d["org-job-query"] || "") +
+      filters +
       action("일자리 조회", "searchOrgJobs") +
-      (state.scenario === "empty" || !jobs.length
+      '<section id="job-pool-roster" tabindex="-1">' +
+      (!page.items.length
         ? '<div class="empty">일자리가 없습니다.</div>'
         : table(
             [
               "일자리",
+              "유형",
               "시간",
               "정원",
               "기배치",
@@ -3910,8 +4691,9 @@ export function createAgencyWorkspace(root, options = {}) {
               "남은 인원",
               "상세",
             ],
-            jobs.map((j) => [
+            page.items.map((j) => [
               esc(j.title),
+              esc(jobTypeLabel(j)),
               j.days.join("·") + " " + j.time,
               j.capacity,
               j.occupied,
@@ -3925,12 +4707,15 @@ export function createAgencyWorkspace(root, options = {}) {
               action("열람", "orgjob:" + j.id),
             ]),
           )) +
+      matchPager(page, "jobPoolPage", "곳") +
+      "</section>" +
       go("일괄 매칭", "ORG-07")
     );
   }
   function jobEditor() {
     const job = state.jobs.find((j) => j.id === state.editJob) || {
       title: "",
+      type: "",
       program: PROGRAMS[0],
       region: "대전 중구",
       days: [],
@@ -3945,15 +4730,12 @@ export function createAgencyWorkspace(root, options = {}) {
       support: "",
     };
     return (
-      intro(
-        state.editJob ? "일자리 수정" : "새 일자리 등록",
-        "공식 자격·직무 필수조건·선호조건을 구분합니다.",
-      ) +
-      `<div class="fields">${field("일자리명", "job-title", job.title)}${select("모집 상태", "job-status", ["모집 중", "모집 종료"], job.status === "CLOSED" ? "모집 종료" : "모집 중")}${field("근무지·상세 주소 (통근 판정에 필요)", "job-place", job.place || "")}${select("사업 유형", "job-program", PROGRAMS, job.program)}${select("근무지역", "job-region", fieldByKey("regions").options, job.region)}${select("근무 시간대", "job-time", ["오전", "오후", "저녁"], job.time)}${field("상세 시간", "job-hours", job.hours)}${field("총 정원", "capacity", job.capacity, "number")}${field("기배치 인원", "occupied", job.occupied, "number")}</div>` +
+      intro(state.editJob ? "일자리 수정" : "새 일자리 등록") +
+      `<div class="fields">${field("일자리명", "job-title", job.title)}${select("일자리 유형", "job-type", ["선택해 주세요", ...JOB_TYPES], job.type || "선택해 주세요")}${select("모집 상태", "job-status", ["모집 중", "모집 종료"], job.status === "CLOSED" ? "모집 종료" : "모집 중")}${field("근무지·상세 주소", "job-place", job.place || "")}${select("사업 유형", "job-program", PROGRAMS, job.program)}${select("근무지역", "job-region", fieldByKey("regions").options, job.region)}${select("근무 시간대", "job-time", ["오전", "오후", "저녁"], job.time)}${field("상세 시간", "job-hours", job.hours)}${field("총 정원", "capacity", job.capacity, "number")}${field("기배치 인원", "occupied", job.occupied, "number")}</div>` +
       `<fieldset class="choice-field"><legend>근무 요일</legend><div class="chips">${DAYS.map((day) => `<label><input type="checkbox" name="job-days" value="${day}" data-multi ${job.days.includes(day) ? "checked" : ""}>${day}</label>`).join("")}</div></fieldset>` +
       area("구체적인 수행 작업", "job-tasks", job.tasks) +
       box(
-        "<h3>직무 필수조건</h3><p>시니어 프로필의 같은 항목과 비교합니다. 대인 응대·협업 경험의 유무만으로는 배치 불가 처리하지 않습니다.</p>" +
+        "<h3>직무 필수조건</h3>" +
           JOB_CONDITION_KEYS.map((key) =>
             select(
               fieldByKey(key).label,
@@ -4000,7 +4782,7 @@ export function createAgencyWorkspace(root, options = {}) {
         const j =
           state.jobs.find((j) => j.id === state.selectedJob) || state.jobs[0];
         return (
-          intro(esc(j.title), "일자리 요구조건과 배정 가능 인원") +
+          intro(esc(j.title), "일자리 유형: " + esc(jobTypeLabel(j))) +
           jobDetail(j) +
           actions(
             action("요구조건 수정", "editJob"),
@@ -4016,20 +4798,51 @@ export function createAgencyWorkspace(root, options = {}) {
     }
   }
   function handleAgency(name, d) {
-    if (name === "previewIncomplete") {
-      profilePreview = true;
-      navigate("ORG-03", true);
-      return true;
-    }
-    if (name === "closeProfilePreview") {
-      profilePreview = false;
-      navigate("ORG-03", true);
-      return true;
-    }
     if (handleMatching(name, d)) return true;
+    if (name === "searchSeniors" || name.startsWith("seniorPoolPage:")) {
+      if (current !== "ORG-02") return true;
+      state.drafts["ORG-02"] = {
+        ...state.drafts["ORG-02"],
+        ...d,
+        "senior-page":
+          name === "searchSeniors"
+            ? 1
+            : Number(name.slice("seniorPoolPage:".length)) || 1,
+      };
+      render();
+      const target = elementById("senior-pool-roster");
+      target?.scrollIntoView?.({ block: "start" });
+      target?.focus?.({ preventScroll: true });
+      return true;
+    }
+    if (name === "searchOrgJobs" || name.startsWith("jobPoolPage:")) {
+      if (current !== "ORG-04") return true;
+      state.drafts["ORG-04"] = {
+        ...state.drafts["ORG-04"],
+        ...d,
+        "org-job-page":
+          name === "searchOrgJobs"
+            ? 1
+            : Number(name.slice("jobPoolPage:".length)) || 1,
+      };
+      render();
+      const target = elementById("job-pool-roster");
+      target?.scrollIntoView?.({ block: "start" });
+      target?.focus?.({ preventScroll: true });
+      return true;
+    }
+    if (name.startsWith("agencyDocumentPage:")) {
+      if (current !== "ORG-03") return true;
+      state.drafts["ORG-03"] = {
+        ...state.drafts["ORG-03"],
+        ...d,
+        "document-page": Number(name.slice("agencyDocumentPage:".length)) || 1,
+      };
+      render();
+      return true;
+    }
     if (name.startsWith("senior:") || name.startsWith("recommend:")) {
-      profilePreview = false;
-      if (name.startsWith("senior:")) state.orgTab = "업무 프로필";
+      state.orgTab = "업무 프로필";
       state.selectedSenior = name.split(":")[1];
       state.selectedMatchJob = null;
       state.drafts["ORG-03"] = {};
@@ -4043,32 +4856,7 @@ export function createAgencyWorkspace(root, options = {}) {
       return true;
     }
     switch (name) {
-      case "searchSeniors":
-      case "searchOrgJobs":
-        render();
-        break;
-      case "chooseRematch":
-        if (matchingFlow().stage === "offered") {
-          navigate("ORG-07");
-          break;
-        }
-        matchingFlow().stage = "setup";
-        state.matchSelection = Object.keys(d)
-          .filter((k) => k.startsWith("rematch-") && d[k])
-          .map((k) => k.slice(8));
-        if (!state.matchSelection.length) {
-          toast("재매칭할 미배정 인력을 선택해 주세요.");
-          break;
-        }
-        state.match = "setup";
-        state.drafts["ORG-07"] = {};
-        navigate("ORG-07");
-        break;
       case "saveAdministration": {
-        if (profilePreview) {
-          toast("예시 화면에서는 정보를 저장하지 않습니다.");
-          break;
-        }
         const p = currentProfile();
         if (
           Object.hasOwn(d, "selection-score") &&
@@ -4078,21 +4866,9 @@ export function createAgencyWorkspace(root, options = {}) {
           toast("선발 점수는 0 이상의 숫자로 입력해 주세요.");
           break;
         }
-        if (
-          Object.hasOwn(d, "tie-rank") &&
-          String(d["tie-rank"]).trim() &&
-          (!Number.isInteger(+d["tie-rank"]) || +d["tie-rank"] < 1)
-        ) {
-          toast("동점 순번은 1 이상의 정수로 입력해 주세요.");
-          break;
-        }
         if (Object.hasOwn(d, "selection-score"))
           p.agency.selectionScore = String(d["selection-score"]).trim()
             ? +d["selection-score"]
-            : null;
-        if (Object.hasOwn(d, "tie-rank"))
-          p.agency.tieRank = String(d["tie-rank"]).trim()
-            ? +d["tie-rank"]
             : null;
         if (Object.hasOwn(d, "application-status")) {
           p.agency.applicationStatus = d["application-status"];
@@ -4122,15 +4898,21 @@ export function createAgencyWorkspace(root, options = {}) {
       }
       case "newJob":
         state.editJob = null;
-        state.drafts["ORG-05"] = clone(state.jobDrafts?.new || {});
+        state.drafts["ORG-05"] = clone(
+          state.jobDrafts?.[state.editJob || "new"] || {},
+        );
         navigate("ORG-05");
         break;
       case "editJob":
         state.editJob = state.selectedJob;
-        state.drafts["ORG-05"] = clone(state.jobDrafts?.[state.editJob] || {});
+        state.drafts["ORG-05"] = {};
         navigate("ORG-05");
         break;
       case "saveJob": {
+        if (!JOB_TYPES.includes(d["job-type"])) {
+          toast("일자리 유형을 선택해 주세요.");
+          break;
+        }
         if (
           !["job-title", "job-tasks", "job-region", "job-hours"].every((k) =>
             d[k]?.trim(),
@@ -4159,6 +4941,7 @@ export function createAgencyWorkspace(root, options = {}) {
         const job = {
           id: state.editJob || "J-" + Date.now(),
           title: d["job-title"],
+          type: d["job-type"],
           place: d["job-place"]?.trim() || "",
           status: d["job-status"] === "모집 종료" ? "CLOSED" : "OPEN",
           program: d["job-program"],
@@ -4180,17 +4963,21 @@ export function createAgencyWorkspace(root, options = {}) {
             d["condition-" + key] !== "요구하지 않음"
           )
             job.conditions[key] = d["condition-" + key];
-        const index = state.jobs.findIndex((j) => j.id === job.id);
+        const index = state.jobs.findIndex((j) => j.id === job.id),
+          previousType = state.jobs[index]?.type;
         if (index < 0) state.jobs.push(job);
         else state.jobs[index] = job;
-        delete state.jobDrafts?.[state.editJob || "new"];
         state.selectedJob = job.id;
-        if (matchingFlow().stage !== "offered") {
+        if (
+          matchingFlow().stage !== "offered" &&
+          [previousType, job.type].includes(matchingType())
+        ) {
           matchingFlow().stage = "setup";
-          matchingFlow().decisions = {};
+          matchingFlow().planConfirmed = false;
           state.match = "setup";
         }
         state.drafts["ORG-05"] = {};
+        delete state.jobDrafts?.[state.editJob || "new"];
         save();
         navigate("ORG-06", true);
         toast("일자리 조건과 정원을 저장했습니다.");
@@ -4206,26 +4993,36 @@ export function createAgencyWorkspace(root, options = {}) {
     save();
     return true;
   }
-  const INQUIRY_STATUSES = ["신규", "처리 중", "보류", "완료"];
+  const INQUIRY_STATUSES = ["신규", "처리 중", "완료"];
   function inquiryStatus(value) {
     return (
-      { "연락 중": "처리 중", "연계 완료": "완료", 종료: "완료" }[value] ||
-      (INQUIRY_STATUSES.includes(value) ? value : "신규")
+      {
+        "연락 중": "처리 중",
+        보류: "처리 중",
+        HOLD: "처리 중",
+        "연계 완료": "완료",
+        종료: "완료",
+      }[value] || (INQUIRY_STATUSES.includes(value) ? value : "신규")
     );
   }
   function migrateInquiryState(data) {
+    for (const key of [
+      "company",
+      "contact-name",
+      "contact-phone",
+      "contact-email",
+    ])
+      delete data.drafts?.["BUS-03"]?.[key];
     for (const q of data.inquiries || []) {
-      const prior = q.status;
-      q.status = inquiryStatus(prior);
-      if (prior && prior !== q.status) q.legacyStatus ||= prior;
-      q.history ||= [
-        {
-          status: q.status,
-          at: q.status === "신규" ? q.at : null,
-          actor: q.status === "신규" ? "문의 접수" : "기존 기록",
-          note: q.legacyStatus ? "이전 상태: " + q.legacyStatus : "",
-        },
-      ];
+      q.status = inquiryStatus(q.status);
+      for (const key of [
+        "history",
+        "legacyStatus",
+        "holdReason",
+        "heldAt",
+        "heldBy",
+      ])
+        delete q[key];
     }
     if (data.inquiryFilter && data.inquiryFilter !== "전체")
       data.inquiryFilter = inquiryStatus(data.inquiryFilter);
@@ -4237,7 +5034,10 @@ export function createAgencyWorkspace(root, options = {}) {
       d["inquiry-note-" + q.id] ??= d["inquiry-note"];
       delete d["inquiry-note"];
     }
-    if (d) delete d["inquiry-status"];
+    if (d)
+      for (const key of Object.keys(d))
+        if (key === "inquiry-status" || key.startsWith("inquiry-hold-"))
+          delete d[key];
   }
   function inquiryCounts() {
     const counts = {
@@ -4265,13 +5065,7 @@ export function createAgencyWorkspace(root, options = {}) {
     const status = inquiryStatus(q.status);
     return badge(
       status,
-      status === "신규"
-        ? "warn"
-        : status === "처리 중"
-          ? "blue"
-          : status === "보류"
-            ? "purple"
-            : "",
+      status === "신규" ? "warn" : status === "처리 중" ? "blue" : "",
     );
   }
   function filteredInquiries() {
@@ -4286,7 +5080,7 @@ export function createAgencyWorkspace(root, options = {}) {
       );
   }
   function selectedAgencyInquiry() {
-    const list = filteredInquiries();
+    const list = agencyInquiryPage().items;
     return list.find((q) => q.id === state.selectedInquiry) || list[0];
   }
   function inquiryDate(value) {
@@ -4310,30 +5104,21 @@ export function createAgencyWorkspace(root, options = {}) {
       : "기관 담당자 (시연)";
   }
   function agencyInquiries() {
-    const list = filteredInquiries(),
+    const page = agencyInquiryPage(),
+      list = page.items,
       q = selectedAgencyInquiry(),
       d = state.drafts["ORG-09"] || {},
       filter = state.inquiryFilter || "전체";
     const listing = list.length
       ? table(
-          [
-            "접수번호·접수일",
-            "기업·기관",
-            "문의 유형",
-            "관심 인재",
-            "상태",
-            "상세",
-          ],
+          ["접수번호·접수일", "기업·기관", "관심 인재", "상태", "상세"],
           list.map((item) => [
             esc(item.id) +
               "<br><small>" +
               esc(inquiryDate(item.at)) +
               "</small>",
             esc(item.company),
-            item.kind === "employment" || item.talentId
-              ? "고용 문의"
-              : "지원사업 문의",
-            esc(item.talentId || "일반 문의"),
+            esc(item.talentId || inquiryLabel(item)),
             inquiryBadge(item),
             action(
               item.id === q?.id ? "선택됨" : "보기",
@@ -4342,26 +5127,17 @@ export function createAgencyWorkspace(root, options = {}) {
             ),
           ]),
         )
-      : `<div class="empty">${state.inquiries.length ? esc(filter) + " 상태의 문의가 없습니다." : "접수된 문의가 없습니다. 고용 문의를 접수하면 이곳에 나타납니다."}</div>`;
+      : `<div class="empty">${state.inquiries.length ? esc(filter) + " 상태의 문의가 없습니다." : "접수된 문의가 없습니다."}</div>`;
     let detail = "";
     if (q) {
       const status = inquiryStatus(q.status),
-        noteKey = "inquiry-note-" + q.id,
-        holdKey = "inquiry-hold-" + q.id;
+        noteKey = "inquiry-note-" + q.id;
       const controls =
         status === "신규"
           ? action("처리 시작", "startInquiry:" + q.id, "primary")
           : status === "처리 중"
             ? action("처리 완료", "completeInquiry:" + q.id, "primary")
-            : status === "보류"
-              ? action("처리 재개", "resumeInquiry:" + q.id, "primary")
-              : action("다시 처리", "reopenInquiry:" + q.id);
-      const hold = ["신규", "처리 중"].includes(status)
-        ? '<details class="inquiry-hold"><summary>보류하기</summary>' +
-          area("보류 사유 (필수)", holdKey, d[holdKey] || "") +
-          action("보류로 변경", "holdInquiry:" + q.id) +
-          "</details>"
-        : "";
+            : action("다시 처리", "reopenInquiry:" + q.id);
       detail = box(
         '<div class="inquiry-detail-heading"><h3>문의 상세 · ' +
           esc(q.id) +
@@ -4372,12 +5148,7 @@ export function createAgencyWorkspace(root, options = {}) {
           row("문의 담당자", esc(q.contactName)) +
           row("회신 연락처", esc(q.phone)) +
           row("이메일", esc(q.email || "없음")) +
-          row(
-            "문의 유형",
-            q.kind === "employment" || q.talentId
-              ? "고용 문의"
-              : "지원사업 문의",
-          ) +
+          row("문의 유형", inquiryLabel(q)) +
           row("문의 내용", esc(q.body)) +
           row("지원사업 상담", q.support ? "요청" : "미요청") +
           row("접수일", esc(inquiryDate(q.at))) +
@@ -4386,41 +5157,19 @@ export function createAgencyWorkspace(root, options = {}) {
           (q.completedAt
             ? row("처리 완료", esc(inquiryDate(q.completedAt)))
             : "") +
-          (status === "보류"
-            ? notice(
-                "보류 사유: " +
-                  esc(q.holdReason || "기존 기록에 사유가 없습니다."),
-                "warn",
-              )
-            : "") +
           (q.seniorId
             ? action("관심 인재의 기관 프로필", "senior:" + q.seniorId)
             : "") +
           area("연락·상담 메모", noteKey, d[noteKey] ?? q.note ?? "") +
-          actions(controls, action("메모 저장", "saveInquiryNote:" + q.id)) +
-          hold +
-          '<details class="inquiry-history"><summary>처리 이력</summary>' +
-          table(
-            ["상태", "처리 시각", "담당자", "기록"],
-            (q.history || []).map((h) => [
-              esc(inquiryStatus(h.status)),
-              esc(inquiryDate(h.at)),
-              esc(h.actor || "기관 담당자"),
-              esc(h.note || "—"),
-            ]),
-          ) +
-          "</details>",
+          actions(controls, action("메모 저장", "saveInquiryNote:" + q.id)),
       );
     }
     return (
-      intro(
-        "민간 수요처 문의 관리",
-        "문의 내용을 확인하고 처리 시작·보류·완료를 기록합니다.",
-      ) +
+      intro("민간 수요처 문의 관리") +
       inquirySummary() +
       listing +
-      detail +
-      notice("시니어 연락처는 기업에 자동 공개되지 않습니다.")
+      matchPager(page, "inquiryPage", "건", "문의 목록") +
+      detail
     );
   }
   function handleInquiryManagement(name, d) {
@@ -4429,13 +5178,24 @@ export function createAgencyWorkspace(root, options = {}) {
       if (!["전체", ...INQUIRY_STATUSES].includes(filter)) return true;
       state.inquiryFilter = filter;
       state.selectedInquiry = null;
+      state.drafts["ORG-09"] ||= {};
+      state.drafts["ORG-09"]["inquiry-page"] = 1;
       if (current === "ORG-09") render();
       else navigate("ORG-09");
       return true;
     }
+    if (name.startsWith("inquiryPage:")) {
+      if (current !== "ORG-09") return true;
+      state.drafts["ORG-09"] ||= {};
+      const page = matchPage(filteredInquiries(), name.slice(12));
+      state.drafts["ORG-09"]["inquiry-page"] = page.page;
+      state.selectedInquiry = page.items[0]?.id || null;
+      render();
+      return true;
+    }
     if (name.startsWith("inquiry:")) {
       const id = name.slice(8);
-      if (filteredInquiries().some((q) => q.id === id)) {
+      if (agencyInquiryPage().items.some((q) => q.id === id)) {
         state.selectedInquiry = id;
         render();
       }
@@ -4446,8 +5206,6 @@ export function createAgencyWorkspace(root, options = {}) {
       ![
         "startInquiry",
         "completeInquiry",
-        "holdInquiry",
-        "resumeInquiry",
         "reopenInquiry",
         "saveInquiryNote",
       ].includes(operation)
@@ -4470,31 +5228,17 @@ export function createAgencyWorkspace(root, options = {}) {
       transitions = {
         startInquiry: ["신규", "처리 중"],
         completeInquiry: ["처리 중", "완료"],
-        resumeInquiry: ["보류", "처리 중"],
         reopenInquiry: ["완료", "처리 중"],
       };
-    if (
-      (operation === "holdInquiry" && !["신규", "처리 중"].includes(status)) ||
-      (transitions[operation] && transitions[operation][0] !== status)
-    ) {
+    if (transitions[operation] && transitions[operation][0] !== status) {
       toast("이미 처리되었거나 현재 상태에서 사용할 수 없는 작업입니다.");
       return true;
     }
-    const holdKey = "inquiry-hold-" + id,
-      noteKey = "inquiry-note-" + id,
-      holdReason = String(d[holdKey] || "").trim();
-    if (operation === "holdInquiry" && !holdReason) {
-      toast("보류 사유를 입력해 주세요.");
-      return true;
-    }
+    const noteKey = "inquiry-note-" + id;
     const before = clone(state),
       at = timestamp(),
       actor = inquiryHandler(),
-      next =
-        operation === "holdInquiry"
-          ? "보류"
-          : transitions[operation]?.[1] || status;
-    q.history ||= [];
+      next = transitions[operation]?.[1] || status;
     q.note = Object.hasOwn(d, noteKey)
       ? String(d[noteKey]).trim()
       : q.note || "";
@@ -4511,30 +5255,10 @@ export function createAgencyWorkspace(root, options = {}) {
         q.completedAt = at;
         q.completedBy = actor;
       }
-      if (next === "보류") {
-        q.holdReason = holdReason;
-        q.heldAt = at;
-        q.heldBy = actor;
-      }
-      q.history.push({
-        status: next,
-        at,
-        actor,
-        note:
-          operation === "holdInquiry"
-            ? holdReason
-            : operation === "reopenInquiry"
-              ? "완료 문의 다시 처리"
-              : operation === "resumeInquiry"
-                ? "보류 문의 처리 재개"
-                : q.note,
-      });
     } else if (
       q.note !== (before.inquiries.find((item) => item.id === id)?.note || "")
-    ) {
+    )
       q.updatedAt = at;
-      q.history.push({ status, at, actor, note: "메모 저장: " + q.note });
-    }
     // Keep the same inquiry visible after a status-specific list would otherwise hide it.
     if (
       operation !== "saveInquiryNote" &&
@@ -4542,9 +5266,12 @@ export function createAgencyWorkspace(root, options = {}) {
       state.inquiryFilter !== "전체"
     )
       state.inquiryFilter = next;
+    const index = filteredInquiries().findIndex((item) => item.id === id);
+    state.drafts["ORG-09"] ||= {};
+    state.drafts["ORG-09"]["inquiry-page"] =
+      Math.floor(Math.max(0, index) / ORG_LIST_PAGE_SIZE) + 1;
     state.selectedInquiry = id;
     delete state.drafts["ORG-09"]?.[noteKey];
-    if (operation === "holdInquiry") delete state.drafts["ORG-09"]?.[holdKey];
     if (!save()) {
       state = before;
       render();
@@ -4659,19 +5386,8 @@ export function createAgencyWorkspace(root, options = {}) {
       if (initial) delete state.orgJoinResume;
       else state.orgJoinResume = resume;
     }
-    if (id === "ORG-07" && (initial || from !== id)) {
-      const resume = initial ? state.orgMatchingResume : from === "ORG-08";
-      if (!resume && matchingFlow().stage !== "offered") {
-        matchingFlow().stage = "setup";
-        matchingFlow().decisions = {};
-        state.match = "setup";
-        state.matchSelection = [];
-        state.drafts["ORG-07"] = {};
-      }
-      if (initial) delete state.orgMatchingResume;
-      else state.orgMatchingResume = resume;
-    }
   }
+
   function invalidateOrgCode(text) {
     const a = orgChallenge();
     a.sentAt = 0;
@@ -5091,8 +5807,8 @@ export function createAgencyWorkspace(root, options = {}) {
               "orgTab",
             ];
       const view = Object.fromEntries(keys.map((key) => [key, state[key]]));
+      if (!options.profileOnly) restoreAgencyDataset(latest);
       state = { ...state, ...latest, ...view };
-      auditBaseline = profileSnapshot(state.profiles);
     } catch {
       storageFailed = true;
     }
@@ -5135,7 +5851,24 @@ export function createAgencyWorkspace(root, options = {}) {
   } catch {
     storageFailed = true;
   }
-  auditBaseline = profileSnapshot(state.profiles);
+  if (!options.profileOnly) {
+    if (
+      state.agencyDatasetVersion !== AGENCY_DATASET_VERSION &&
+      options.storage?.getItem(ORG_STORAGE_KEY)
+    ) {
+      try {
+        options.storage.setItem(
+          ORG_STORAGE_KEY + ":before-20261127",
+          options.storage.getItem(ORG_STORAGE_KEY),
+        );
+      } catch {
+        storageFailed = true;
+      }
+    }
+    restoreAgencyDataset(state);
+  }
+  migrateAgencyReviewState(state);
+  migrateWorkflowState(state);
   migrateInquiryState(state);
   state.jobDrafts ||= state.drafts["ORG-05"]
     ? { [state.editJob || "new"]: clone(state.drafts["ORG-05"]) }

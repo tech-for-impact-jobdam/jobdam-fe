@@ -50,14 +50,6 @@ export function Assignment({ embedded = false }: { embedded?: boolean }) {
           reason: accept ? null : reason.trim(),
           respondedAt: at,
         },
-        history: [
-          ...store.data.history,
-          {
-            action: accept ? "ACCEPTED" : "REJECTED",
-            reason: accept ? null : reason.trim(),
-            at,
-          },
-        ],
       })
     ) {
       setError("응답을 저장하지 못했어요. 다시 시도해 주세요.");

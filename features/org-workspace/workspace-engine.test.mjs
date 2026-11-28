@@ -5,33 +5,6 @@ import { createAgencyWorkspace, ORG_STORAGE_KEY } from "./workspace-engine.mjs";
 function setup(storage) {
   return createAgencyWorkspace(null, { storage });
 }
-function run(app) {
-  app.show("ORG-07");
-  app.dispatch("runMatch", {
-    "match-senior-S-101": true,
-    "match-senior-S-102": true,
-    "match-senior-S-103": true,
-    "match-job-J-01": true,
-    "match-job-J-02": true,
-    "match-job-J-03": true,
-  });
-  assert.equal(app.getState().matchingFlow.stage, "checked");
-  assert.equal(app.dispatch("optimizeMatch"), "");
-  assert.equal(app.getState().matchingFlow.stage, "result");
-}
-function confirmAll(app) {
-  for (const r of app.getState().matchResults.filter((r) => r.jobId)) {
-    app.dispatch(`candidate:${r.seniorId}:${r.jobId}`);
-    assert.equal(app.dispatch("confirmMatch"), "");
-  }
-  app.dispatch("approveMatch");
-}
-function future() {
-  return new Date(Date.now() + 86400000 + 9 * 3600000)
-    .toISOString()
-    .slice(0, 16);
-}
-
 test("all 13 agency wireframe screens render with local seed records", () => {
   const app = setup();
   for (const id of [
@@ -53,79 +26,7 @@ test("all 13 agency wireframe screens render with local seed records", () => {
     assert.ok(app.renderToString().length > 100, id);
   }
 });
-test("matching separates schedule mismatch and assigns feasible candidates", () => {
-  const app = setup();
-  run(app);
-  const s = app.getState();
-  assert.equal(s.matchResults.filter((r) => r.jobId).length, 2);
-  assert.equal(s.matchResults.find((r) => r.seniorId === "S-102").jobId, null);
-  assert.ok(
-    s.matchingFlow.candidates
-      .filter((c) => c.seniorId === "S-102")
-      .every((c) => c.status === "INFEASIBLE"),
-  );
-});
-test("individual review is required before approval and pending offers reserve capacity", () => {
-  const app = setup();
-  run(app);
-  assert.match(app.dispatch("approveMatch"), /각 배치안을 확인/);
-  assert.equal(app.getState().proposals.length, 0);
-  confirmAll(app);
-  assert.equal(app.getState().matchingFlow.stage, "approved");
-  assert.equal(
-    app.dispatch("sendMatchOffers", { "match-deadline": future() }),
-    "전체 배치안을 전달하고 정원을 확보했습니다.",
-  );
-  assert.equal(app.getState().proposals.length, 2);
-  assert.ok(app.getState().proposals.every((p) => p.status === "수락 대기"));
-  assert.match(app.dispatch("resetMatch"), /보호/);
-});
-test("missing commute route stays review-needed and cannot be offered", () => {
-  const app = setup();
-  app.getState().profiles["S-101"].commuteEstimates = {};
-  run(app);
-  assert.equal(
-    app.getState().matchResults.find((r) => r.seniorId === "S-101").jobId,
-    null,
-  );
-  assert.ok(
-    app
-      .getState()
-      .matchingFlow.candidates.filter((c) => c.seniorId === "S-101")
-      .every((c) => c.status === "REVIEW"),
-  );
-});
-test("excluding a combination recalculates the whole plan and clears confirmations", () => {
-  const app = setup();
-  run(app);
-  const r = app.getState().matchResults.find((r) => r.jobId);
-  app.dispatch(`candidate:${r.seniorId}:${r.jobId}`);
-  app.dispatch("confirmMatch");
-  app.dispatch(`candidate:${r.seniorId}:${r.jobId}`);
-  app.dispatch("excludeMatch", {
-    "match-reason-category": "통근 경로",
-    "match-reason": "가상 경로 확인 결과 이동 제약",
-  });
-  assert.deepEqual(app.getState().matchingFlow.decisions, {});
-  assert.ok(
-    !app
-      .getState()
-      .matchResults.some(
-        (x) => x.seniorId === r.seniorId && x.jobId === r.jobId,
-      ),
-  );
-});
-test("changing job conditions invalidates previously approved proposals", () => {
-  const app = setup();
-  run(app);
-  confirmAll(app);
-  app.getState().jobs[0].hours = "10~13시";
-  assert.match(
-    app.dispatch("sendMatchOffers", { "match-deadline": future() }),
-    /변경/,
-  );
-  assert.equal(app.getState().proposals.length, 0);
-});
+
 test("job capacity and days validation prevents invalid saves; drafts survive reload", () => {
   const mem = new Map();
   const storage = {
@@ -137,6 +38,7 @@ test("job capacity and days validation prevents invalid saves; drafts survive re
   const count = app.getState().jobs.length;
   assert.match(
     app.dispatch("saveJob", {
+      "job-type": "유형1",
       "job-title": "테스트",
       "job-tasks": "방문 안내",
       "job-region": "대전 중구",
@@ -148,7 +50,10 @@ test("job capacity and days validation prevents invalid saves; drafts survive re
     /필수 항목/,
   );
   assert.equal(app.getState().jobs.length, count);
-  app.dispatch("draftJob", { "job-title": "작성 중인 안내 업무" });
+  app.dispatch("draftJob", {
+    "job-type": "유형1",
+    "job-title": "작성 중인 안내 업무",
+  });
   const restored = setup(storage);
   assert.equal(
     restored.getState().drafts["ORG-05"]["job-title"],
@@ -168,6 +73,7 @@ test("storage failure rolls back a job save instead of reporting persisted succe
   const count = app.getState().jobs.length;
   assert.match(
     app.dispatch("saveJob", {
+      "job-type": "유형1",
       "job-title": "테스트",
       "job-tasks": "방문 안내",
       "job-region": "대전 중구",
@@ -182,32 +88,7 @@ test("storage failure rolls back a job save instead of reporting persisted succe
   );
   assert.equal(app.getState().jobs.length, count);
 });
-test("inquiry transitions enforce a hold reason and retain history", () => {
-  const app = setup();
-  const s = app.getState();
-  s.authSessions.org = { signedIn: true };
-  s.inquiries = [
-    {
-      id: "Q-1",
-      status: "신규",
-      at: new Date().toISOString(),
-      company: "가상 기업",
-      contactName: "가상 담당",
-      phone: "01000000000",
-      body: "안내 업무",
-      history: [],
-    },
-  ];
-  app.show("ORG-09");
-  assert.match(app.dispatch("holdInquiry:Q-1"), /사유/);
-  assert.equal(s.inquiries[0].status, "신규");
-  app.dispatch("startInquiry:Q-1");
-  app.dispatch("holdInquiry:Q-1", { "inquiry-hold-Q-1": "연락 일정 조율" });
-  app.dispatch("resumeInquiry:Q-1");
-  app.dispatch("completeInquiry:Q-1");
-  assert.equal(s.inquiries[0].status, "완료");
-  assert.equal(s.inquiries[0].history.length, 4);
-});
+
 test("user-entered profile text is escaped in agency details", () => {
   const app = setup();
   app.getState().profiles["S-101"].values.name = "<img src=x onerror=alert(1)>";
@@ -220,6 +101,7 @@ test("valid job saves to detail and invalid occupied counts cannot overwrite it"
   const app = setup();
   app.show("ORG-05");
   const form = {
+    "job-type": "유형1",
     "job-title": "가상 안내 업무",
     "job-tasks": "방문객 안내",
     "job-region": "대전 중구",
@@ -249,9 +131,15 @@ test("new and existing job drafts are isolated across direct routes and reload",
     storage = { getItem: (k) => mem.get(k), setItem: (k, v) => mem.set(k, v) };
   const app = setup(storage);
   app.updatePath("/org/jobs/new");
-  app.dispatch("draftJob", { "job-title": "새 일자리 초안" });
+  app.dispatch("draftJob", {
+    "job-type": "유형1",
+    "job-title": "새 일자리 초안",
+  });
   app.updatePath("/org/jobs/J-01/edit");
-  app.dispatch("draftJob", { "job-title": "기존 일자리 수정 초안" });
+  app.dispatch("draftJob", {
+    "job-type": "유형1",
+    "job-title": "기존 일자리 수정 초안",
+  });
   app.updatePath("/org/jobs/new");
   assert.equal(app.getState().editJob, null);
   assert.equal(app.getState().drafts["ORG-05"]["job-title"], "새 일자리 초안");
@@ -272,4 +160,226 @@ test("browser back to a different senior does not apply another person’s admin
   app.updatePath("/org/talents/S-102");
   assert.deepEqual(app.getState().drafts["ORG-03"], {});
   assert.ok(app.renderToString().includes("이순자"));
+});
+
+function selectFew(app) {
+  app.show("ORG-07");
+  app.dispatch("clearAllMatchSeniors");
+  app.dispatch("clearAllMatchJobs");
+  app.dispatch("runMatch", {
+    "match-senior-S-101": true,
+    "match-senior-S-104": true,
+    "match-job-J-01": true,
+  });
+  assert.equal(app.getState().matchingFlow.stage, "checked");
+  app.dispatch("optimizeMatch");
+  assert.equal(app.getState().matchingFlow.stage, "result");
+}
+test("one shared dataset has 1000 seniors, 25 jobs, 750 places and 10-row pages", () => {
+  const app = setup(),
+    s = app.getState();
+  assert.equal(Object.keys(s.profiles).length, 1001); // includes the unsigned-in self draft
+  assert.equal(s.jobs.length, 25);
+  assert.equal(
+    s.jobs.reduce((n, j) => n + j.capacity, 0),
+    750,
+  );
+  assert.deepEqual(
+    [1, 2, 3].map(
+      (n) =>
+        Object.values(s.profiles).filter(
+          (p) => p.participationType === `유형${n}`,
+        ).length,
+    ),
+    [400, 400, 200],
+  );
+  app.show("ORG-02");
+  assert.match(app.renderToString(), /1000명 중 1–10명/);
+  assert.match(app.renderToString(), /1 \/ 100 페이지/);
+  app.dispatch("seniorPoolPage:2");
+  app.dispatch("senior:S-111");
+  app.updatePath("/org/talents");
+  assert.match(app.renderToString(), /11–20명/);
+  app.show("ORG-04");
+  app.dispatch("jobPoolPage:3");
+  assert.match(app.renderToString(), /25곳 중 21–25곳/);
+  app.dispatch("searchOrgJobs", { "org-job-type": "유형2" });
+  assert.match(app.renderToString(), /10곳 중 1–10곳/);
+});
+test("type switching preserves selections and search separately across reload", () => {
+  const m = new Map(),
+    storage = { getItem: (k) => m.get(k), setItem: (k, v) => m.set(k, v) },
+    app = setup(storage);
+  app.show("ORG-07");
+  app.dispatch("clearAllMatchSeniors");
+  app.dispatch("matchSetupPage:2", { "match-senior-S-101": true });
+  app.dispatch("matchingType:유형2");
+  assert.match(app.renderToString(), /400명 선택됨/);
+  app.dispatch("clearAllMatchSeniors");
+  app.dispatch("matchingType:유형1");
+  assert.match(app.renderToString(), /1명 선택됨/);
+  assert.match(app.renderToString(), /2 \/ 40 페이지/);
+  const reload = createAgencyWorkspace(null, {
+    storage,
+    path: "/org/matching",
+  });
+  assert.match(reload.renderToString(), /1명 선택됨/);
+  assert.match(reload.renderToString(), /2 \/ 40 페이지/);
+});
+test("bulk matching checks all 400 and assigns 300; confirmation covers the full plan", () => {
+  const app = setup();
+  app.show("ORG-07");
+  app.dispatch("selectAllMatchSeniors");
+  app.dispatch("selectAllMatchJobs");
+  app.dispatch("runMatch");
+  const s = app.getState();
+  assert.equal(s.matchingFlow.ids.length, 400);
+  assert.equal(s.matchingFlow.candidates.length, 4000);
+  assert.ok(
+    s.matchingFlow.candidates.every((c) =>
+      ["FEASIBLE", "INFEASIBLE"].includes(c.status),
+    ),
+  );
+  app.dispatch("optimizeMatch");
+  assert.equal(s.matchResults.length, 400);
+  assert.equal(s.matchResults.filter((r) => r.jobId).length, 300);
+  assert.match(app.dispatch("approveMatch"), /확인 완료/);
+  app.dispatch("confirmMatchPlan");
+  app.dispatch("approveMatch");
+  assert.equal(s.matchingFlow.stage, "approved");
+  const deadline = new Date(Date.now() + 86400000 + 9 * 3600000)
+    .toISOString()
+    .slice(0, 16);
+  app.dispatch("sendMatchOffers", { "match-deadline": deadline });
+  assert.equal(s.proposals.length, 300);
+  assert.ok(s.proposals.every((p) => p.type === "유형1" && !p.history));
+  assert.match(app.dispatch("resetMatch"), /보호/);
+});
+test("optional information never affects matching and recomputation clears whole-plan confirmation", () => {
+  const app = setup();
+  selectFew(app);
+  const s = app.getState(),
+    before = structuredClone(s.matchResults);
+  s.profiles["S-101"].values.story = "선택 이야기 변경";
+  s.profiles["S-101"].commuteEstimates = {};
+  app.dispatch("recomputeMatch");
+  assert.deepEqual(s.matchResults, before);
+  app.dispatch("confirmMatchPlan");
+  assert.equal(s.matchingFlow.planConfirmed, true);
+  app.dispatch("recomputeMatch");
+  assert.equal(s.matchingFlow.planConfirmed, false);
+  const r = s.matchResults.find((r) => r.jobId);
+  app.dispatch(`candidate:${r.seniorId}:${r.jobId}`);
+  app.dispatch("excludeMatch", {
+    "match-reason-category": "근무 일정",
+    "match-reason": "일정 변경",
+  });
+  assert.ok(
+    !s.matchResults.some(
+      (x) => x.seniorId === r.seniorId && x.jobId === r.jobId,
+    ),
+  );
+  assert.equal(s.matchingFlow.planConfirmed, false);
+});
+test("legacy hold inquiries migrate to processing and retain body/current memo only", () => {
+  const base = setup().getState();
+  base.inquiries = [
+    {
+      id: "Q-1",
+      status: "HOLD",
+      body: "원문",
+      memo: "현재 메모",
+      holdReason: "지난 사유",
+      history: [{ status: "HOLD" }],
+    },
+  ];
+  const app = createAgencyWorkspace(null, { savedState: base });
+  const q = app.getState().inquiries[0];
+  assert.equal(q.status, "처리 중");
+  assert.equal(q.body, "원문");
+  assert.equal(q.memo, "현재 메모");
+  assert.equal(q.history, undefined);
+  app.getState().authSessions.org = { signedIn: true };
+  app.show("ORG-09");
+  assert.doesNotMatch(app.renderToString(), /보류|처리 이력/);
+  app.dispatch("completeInquiry:Q-1");
+  assert.equal(q.status, "완료");
+  assert.equal(q.history, undefined);
+});
+test("packed storage restores the full dataset, edited records, candidates and approved plan", () => {
+  const m = new Map(),
+    storage = { getItem: (k) => m.get(k), setItem: (k, v) => m.set(k, v) },
+    app = setup(storage);
+  selectFew(app);
+  app.dispatch("confirmMatchPlan");
+  app.dispatch("approveMatch");
+  const reload = createAgencyWorkspace(null, {
+      storage,
+      path: "/org/matching",
+    }),
+    s = reload.getState();
+  assert.equal(Object.keys(s.profiles).length, 1001);
+  assert.equal(s.matchingFlow.stage, "approved");
+  reload.renderToString();
+  assert.equal(s.matchingFlow.candidates.length, 2);
+  assert.match(reload.renderToString(), /일괄 제안/);
+  assert.ok(m.get(ORG_STORAGE_KEY).length < 1_000_000);
+});
+test("required progress is 32 rows and non-consent histories and tie order are retired", () => {
+  const base = setup().getState(),
+    p = base.profiles["S-101"];
+  p.agency.tieRank = 2;
+  p.history.push({ key: "story", before: "A", after: "B" });
+  const app = createAgencyWorkspace(null, {
+    savedState: base,
+    path: "/org/talents/S-101",
+  });
+  app.getState().orgTab = "행정·선발";
+  assert.doesNotMatch(app.renderToString(), /동점 처리/);
+  assert.equal(app.getState().profiles["S-101"].agency.tieRank, undefined);
+  app.getState().orgTab = "업무 프로필";
+  const html = app.renderToString();
+  assert.doesNotMatch(html, /수정 이력|변경·확인 이력/);
+  assert.equal(app.getState().profiles["S-101"].history.length, 1);
+});
+
+test("official score precedes fit and each type keeps its own approved plan", () => {
+  const app = setup();
+  selectFew(app);
+  const s = app.getState();
+  s.jobs[0].capacity = 1;
+  app.dispatch("recomputeMatch");
+  assert.deepEqual(
+    s.matchResults.filter((r) => r.jobId).map((r) => r.seniorId),
+    ["S-101"],
+  );
+  app.dispatch("confirmMatchPlan");
+  app.dispatch("approveMatch");
+  app.dispatch("matchingType:유형2");
+  assert.equal(s.matchingFlow.stage, "setup");
+  assert.deepEqual(s.matchResults, []);
+  app.dispatch("matchingType:유형1");
+  assert.equal(s.matchingFlow.stage, "approved");
+  assert.equal(s.matchingFlow.planConfirmed, true);
+});
+test("inquiry memo survives paging and status filters restart at page one", () => {
+  const app = setup(),
+    s = app.getState();
+  s.authSessions.org = { signedIn: true };
+  s.inquiries = Array.from({ length: 12 }, (_, i) => ({
+    id: "Q-" + i,
+    status: "신규",
+    company: "기업" + i,
+    body: "원문",
+    at: "2026-11-28T00:00:00Z",
+  }));
+  app.show("ORG-09");
+  app.dispatch("inquiryPage:2", { "inquiry-note-Q-0": "작성 중 메모" });
+  assert.equal(s.drafts["ORG-09"]["inquiry-note-Q-0"], "작성 중 메모");
+  assert.equal(s.drafts["ORG-09"]["inquiry-page"], 2);
+  assert.match(app.renderToString(), /12건 중 11–12건/);
+  app.dispatch("inquiries:전체");
+  assert.equal(s.drafts["ORG-09"]["inquiry-page"], 1);
+  assert.equal(s.drafts["ORG-09"]["inquiry-note-Q-0"], "작성 중 메모");
+  assert.equal(app.profileProgress().total, 32);
 });

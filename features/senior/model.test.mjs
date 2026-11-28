@@ -56,7 +56,7 @@ test("아니오와 없음은 미응답과 구분한다", () => {
   assert.equal(answered("  "), false);
   assert.equal(answered([]), false);
 });
-test("필수정보는 기관과 같은 33행 기준으로 계산하며 서류·기관 확인 없이 100%가 되지 않는다", async () => {
+test("필수정보는 기관과 같은 32행 기준으로 계산하며 서류·행정정보 없이 100%가 되지 않는다", async () => {
   const emptyData = {};
   const { profileQuestions } = await import("./questions.ts");
   const { createAgencyWorkspace } =
@@ -78,7 +78,7 @@ test("필수정보는 기관과 같은 33행 기준으로 계산하며 서류·�
     profileHistory: [],
   };
   const progress = completion(data);
-  assert.equal(progress.total, 33);
+  assert.equal(progress.total, 32);
   assert.ok(progress.percent < 100);
   assert.equal(progress.institutionPending, true);
   const state = createAgencyWorkspace(null).getState();

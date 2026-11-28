@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAgencyWorkspace } from "./workspace-engine.mjs";
-import {
-  recordSeniorChanges,
-  auditProfiles,
-  profileSnapshot,
-  SENIOR_STORAGE_KEY,
-} from "./profile-history.mjs";
+import { recordSeniorChanges } from "./profile-history.mjs";
 function memory() {
   const map = new Map();
   return {
@@ -88,131 +83,6 @@ test("opening a senior always chooses work profile and privacy is the last sourc
       table.lastIndexOf("집·동네에서 해온 일과 역할"),
   );
 });
-test("incomplete preview leaves saved real profile unchanged and can be closed", () => {
-  const app = create();
-  app.dispatch("senior:S-101");
-  const before = structuredClone(app.getState().profiles["S-101"]);
-  app.dispatch("previewIncomplete");
-  const html = app.renderToString();
-  assert.ok(!html.includes('aria-valuenow="100"'));
-  assert.match(html, /미완료 화면 예시입니다/);
-  app.dispatch("saveAdministration", { "selection-score": "0" });
-  assert.deepEqual(app.getState().profiles["S-101"], before);
-  app.dispatch("closeProfilePreview");
-  assert.ok(app.renderToString().includes('aria-valuenow="100"'));
-  const direct = create({ path: "/org/talents/demo-incomplete" });
-  assert.match(direct.renderToString(), /미완료 화면 예시입니다/);
-});
-test("new matching entry starts at step one while returning from recommendation preserves the plan", () => {
-  const app = create();
-  app.getState().matchingFlow = {
-    stage: "result",
-    round: 1,
-    decisions: {},
-    exclusions: [],
-    holds: [],
-    ids: [],
-    jobIds: [],
-    candidates: [],
-    runs: [],
-  };
-  app.updatePath("/org/matching");
-  assert.equal(app.getState().matchingFlow.stage, "setup");
-  app.getState().matchingFlow.stage = "result";
-  app.show("ORG-08");
-  app.updatePath("/org/matching");
-  assert.equal(app.getState().matchingFlow.stage, "result");
-  app.getState().matchingFlow.stage = "offered";
-  const offered = create({ savedState: app.getState(), path: "/org/matching" });
-  assert.equal(offered.getState().matchingFlow.stage, "offered");
-});
-test("committed story, optional fields and deletion have history; drafts do not", () => {
-  const before = {
-    answers: { story_1: "집에서 요리" },
-    experiences: [],
-    phone: number,
-  };
-  const first = {
-    ...before,
-    answers: { story_1: "동네 급식 봉사", custom: "새 항목" },
-  };
-  first.profileHistory = recordSeniorChanges(before, first);
-  assert.equal(first.profileHistory.length, 2);
-  assert.ok(
-    first.profileHistory.some(
-      (h) =>
-        h.key === "answers.story_1" &&
-        h.before === "집에서 요리" &&
-        h.after === "동네 급식 봉사",
-    ),
-  );
-  assert.equal(
-    recordSeniorChanges(first, {
-      ...first,
-      draft: { story_1: "아직 저장하지 않음" },
-    }).length,
-    2,
-  );
-  assert.ok(
-    recordSeniorChanges(first, { ...first, answers: {} }).some(
-      (h) => h.key === "answers.story_1" && h.after === "",
-    ),
-  );
-});
-test("all agency profile changes are audited, including repeated A→B transitions", () => {
-  const app = create(),
-    p = app.getState().profiles["S-101"];
-  for (const text of ["B", "A", "B"]) {
-    const baseline = profileSnapshot(app.getState().profiles);
-    p.values.story = text;
-    p.agency.details[0] = text;
-    auditProfiles(baseline, app.getState().profiles, (k) => k);
-  }
-  assert.equal(p.history.filter((h) => h.key === "story").length, 3);
-  assert.equal(p.history.filter((h) => h.key === "agency.details.0").length, 3);
-});
-test("senior committed stories sync to own agency profile, including all old audit IDs, without public consent", () => {
-  const storage = memory(),
-    initial = {
-      answers: { name: "가상 본인", story_1: "이전 이야기" },
-      phone: number,
-      interviewSaved: true,
-      experiences: [],
-      termsAt: "2026-11-24T00:00:00Z",
-    };
-  const next = {
-    ...initial,
-    answers: { ...initial.answers, story_1: "새로운 이야기" },
-  };
-  next.profileHistory = recordSeniorChanges(initial, next);
-  storage.setItem(SENIOR_STORAGE_KEY, JSON.stringify(next));
-  const app = create({ storage, path: "/org/talents/S-SELF" });
-  assert.match(app.renderToString(), /새로운 이야기/);
-  assert.equal(app.getState().consent, false);
-  const p = app.getState().profiles["S-SELF"];
-  assert.ok(p.history.some((h) => h.id === next.profileHistory[0].id));
-  const reloaded = create({ storage, path: "/org/talents/S-SELF" });
-  assert.equal(
-    reloaded.getState().profiles["S-SELF"].history.length,
-    p.history.length,
-  );
-  const business = create({ storage, audience: "business", path: "/business" });
-  assert.ok(!business.renderToString().includes("가상 본인"));
-  assert.ok(!business.renderToString().includes("새로운 이야기"));
-});
-test("history view retains more than eight records", () => {
-  const app = create();
-  app.dispatch("senior:S-101");
-  const p = app.getState().profiles["S-101"];
-  p.history = Array.from({ length: 12 }, (_, i) => ({
-    key: "story",
-    before: String(i),
-    after: String(i + 1),
-    at: "2026-11-24T00:00:00Z",
-  }));
-  app.getState().orgTab = "제출서류·출처";
-  assert.match(app.renderToString(), /변경·확인 이력.*\(12\)/);
-});
 
 test("real agency entry is guarded while its isolated data model remains testable", () => {
   const app = create({ enforceAuth: true, path: "/org" });
@@ -238,4 +108,43 @@ test("fixed public sharing does not widen legacy partial consent", async () => {
     }),
     false,
   );
+});
+
+test("profile edits do not produce audit events; consent changes still do", () => {
+  const before = { answers: { story_1: "이전" }, publicFields: [] };
+  assert.deepEqual(
+    recordSeniorChanges(before, { ...before, answers: { story_1: "수정" } }),
+    [],
+  );
+  const history = recordSeniorChanges(before, {
+    ...before,
+    privacyAt: "2026-11-28T00:00:00Z",
+  });
+  assert.equal(history.length, 1);
+  assert.equal(history[0].key, "privacyAt");
+});
+
+test("senior saved answers sync across screens without recreating retired audit history", () => {
+  const storage = memory();
+  storage.setItem(
+    "jobdam:demo:senior-webapp:v1",
+    JSON.stringify({
+      answers: { name: "가상 본인", story_1: "저장한 새 이야기" },
+      phone: number,
+      interviewSaved: true,
+      termsAt: "2026-11-28",
+      profileHistory: [
+        {
+          id: "old-audit",
+          key: "answers.story_1",
+          before: "이전",
+          after: "저장한 새 이야기",
+        },
+      ],
+    }),
+  );
+  const app = create({ storage, path: "/org/talents/S-SELF" });
+  assert.match(app.renderToString(), /저장한 새 이야기/);
+  assert.equal(app.getState().consent, false);
+  assert.deepEqual(app.getState().profiles["S-SELF"].history, []);
 });

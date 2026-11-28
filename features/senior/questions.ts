@@ -315,7 +315,7 @@ export function toggleOption(current: Answer | undefined, option: string) {
 }
 
 const requiredKeys = new Set(
-  createAgencyWorkspace(null).requiredQuestionKeys(),
+  createAgencyWorkspace(null, { profileOnly: true }).requiredQuestionKeys(),
 );
 for (const q of [...initialQuestions, ...basicQuestions, ...workQuestions]) {
   if (q.type !== "story")

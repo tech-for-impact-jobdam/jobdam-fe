@@ -114,7 +114,12 @@ function parse(raw: string): SeniorData {
     )
   )
     throw Error("Invalid data");
-  return { ...emptyData, ...data };
+  return {
+    ...emptyData,
+    ...data,
+    history: [],
+    profileHistory: recordSeniorChanges(data, data),
+  };
 }
 export function useSenior() {
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");

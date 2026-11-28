@@ -8,6 +8,7 @@ export function completion(
   organizationState?: object | null,
 ) {
   const app = createAgencyWorkspace(null, {
+    profileOnly: true,
     savedState: organizationState
       ? structuredClone(organizationState)
       : undefined,

@@ -1,4 +1,15 @@
-// Audit committed data only. Drafts and navigation state are intentionally excluded.
+// Retain consent events; profile edits and submission workflow have no change-history UI.
+const isConsentKey = (key) =>
+  [
+    "publicFields",
+    "publicShared",
+    "marketing",
+    "aiConsent",
+    "termsAt",
+    "privacyAt",
+    "answers.privacy",
+    "privacy",
+  ].includes(key);
 const copy = (value) =>
   value === undefined ? "" : JSON.parse(JSON.stringify(value));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -48,48 +59,13 @@ export function seniorCommitted(data) {
 }
 export function recordSeniorChanges(before, after, labels = {}) {
   return [
-    ...(before.profileHistory || []),
-    ...diffFields(seniorCommitted(before), seniorCommitted(after), { labels }),
+    ...(before.profileHistory || []).filter((h) => isConsentKey(h.key)),
+    ...diffFields(seniorCommitted(before), seniorCommitted(after), {
+      labels,
+    }).filter((h) => isConsentKey(h.key)),
   ];
 }
-export function profileSnapshot(profiles) {
-  return Object.fromEntries(
-    Object.entries(profiles).map(([id, p]) => [
-      id,
-      {
-        values: copy(p.values),
-        meta: copy(p.meta),
-        documents: copy(p.documents),
-        agency: copy(p.agency),
-        commuteEstimates: copy(p.commuteEstimates || {}),
-        initialSaved: !!p.initialSaved,
-      },
-    ]),
-  );
-}
-export function auditProfiles(before, profiles, label) {
-  for (const [id, p] of Object.entries(profiles)) {
-    if (!before[id]) continue;
-    const changes = diffFields(before[id], profileSnapshot({ [id]: p })[id], {
-      source: "기관 업무 공간",
-    });
-    p.history ||= [];
-    for (const h of changes) {
-      const key = h.key.startsWith("values.") ? h.key.slice(7) : h.key;
-      // Importing the same committed senior change must not duplicate its original audit record.
-      if (
-        (() => {
-          const old = p.history.findLast((old) => old.key === key);
-          return (
-            old && equal(old.before, h.before) && equal(old.after, h.after)
-          );
-        })()
-      )
-        continue;
-      p.history.push({ ...h, key, label: label(h.key) });
-    }
-  }
-}
+
 export const PUBLIC_PROFILE_FIELDS = [
   "경력·경험 요약",
   "업무 역량",
@@ -160,16 +136,18 @@ export function syncCommittedSenior(state, data, createProfile, label) {
   values.phone = data.phone || data.answers.phone || "";
   values.privacy = !!(data.privacyAt || data.termsAt);
   if (data.experiences) values.experiences = copy(data.experiences);
-  const history = (data.profileHistory || []).map((h) => {
-    const raw = h.key.startsWith("answers.") ? h.key.slice(8) : h.key;
-    const key = SENIOR_FIELDS[raw] || raw;
-    return {
-      ...h,
-      key,
-      label: h.label === h.key ? label("values." + key) : h.label,
-      source: "어르신 앱 · 본인 저장",
-    };
-  });
+  const history = (data.profileHistory || [])
+    .filter((h) => isConsentKey(h.key))
+    .map((h) => {
+      const raw = h.key.startsWith("answers.") ? h.key.slice(8) : h.key;
+      const key = SENIOR_FIELDS[raw] || raw;
+      return {
+        ...h,
+        key,
+        label: h.label === h.key ? label("values." + key) : h.label,
+        source: "어르신 앱 · 본인 저장",
+      };
+    });
   const shared = publicProfileShared(data);
   const publicationChanged =
     state.consent !== !!shared ||

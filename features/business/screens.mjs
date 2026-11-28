@@ -629,7 +629,6 @@ export function createBusinessScreens(ctx) {
         support: !p || !!d["support-request"],
         status: "신규",
         at,
-        history: [{ status: "신규", at, actor: "문의 접수", note: "" }],
         consentAt: at,
       };
     s.inquiries.push(q);
