@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { useDesktopApi } from "./desktop-context";
 import { DesktopAuth } from "./desktop-auth";
+import { safeReturnPath } from "./return-path";
 import { logoutDesktop } from "../auth/desktop-actions";
 import {
   ServiceError,
@@ -21,13 +22,29 @@ import type { ServiceData, ServiceInputs } from "./contracts";
 export function ApiDesktop() {
   const ctx = useDesktopApi(),
     path = usePathname(),
+    search = useSearchParams().toString(),
     router = useRouter(),
     business = ctx.audience === "business",
     login = /\/(login|join|terms)$/.test(path);
   useEffect(() => {
     if (!ctx.hasSession && !login && !ctx.sessionError)
-      router.replace("/" + ctx.audience + "/login");
-  }, [ctx.hasSession, ctx.sessionError, ctx.audience, login, router]);
+      router.replace(
+        "/" +
+          ctx.audience +
+          "/login?next=" +
+          encodeURIComponent(
+            safeReturnPath(path + (search ? "?" + search : ""), ctx.audience),
+          ),
+      );
+  }, [
+    ctx.hasSession,
+    ctx.sessionError,
+    ctx.audience,
+    login,
+    router,
+    path,
+    search,
+  ]);
   if (login)
     return (
       <div

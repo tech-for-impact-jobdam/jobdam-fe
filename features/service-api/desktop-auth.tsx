@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { safeReturnPath } from "./return-path";
 import { useState, useRef, useEffect } from "react";
 import {
   sendDesktopOtp,
@@ -15,6 +16,7 @@ export function DesktopAuth() {
   const ctx = useDesktopApi(),
     router = useRouter(),
     path = usePathname(),
+    destination = safeReturnPath(useSearchParams().get("next"), ctx.audience),
     business = ctx.audience === "business",
     join = path.includes("/join") || path.includes("/terms"),
     name = business ? "민간 수요처" : "중개기관";
@@ -54,7 +56,7 @@ export function DesktopAuth() {
     throw Error(error.message);
   }
   function finish() {
-    router.replace("/" + ctx.audience);
+    router.replace(destination);
     router.refresh();
   }
   return (
@@ -333,7 +335,13 @@ export function DesktopAuth() {
           <div className="actions">
             <Link
               className="button quiet"
-              href={"/" + ctx.audience + (join ? "/login" : "/join")}
+              href={
+                "/" +
+                ctx.audience +
+                (join ? "/login" : "/join") +
+                "?next=" +
+                encodeURIComponent(destination)
+              }
             >
               {join
                 ? "로그인으로 돌아가기"

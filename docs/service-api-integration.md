@@ -1,6 +1,6 @@
 # 서비스 API 연결 준비 현황
 
-2026-11-28 · 로컬 `codex/senior-auth-api` 브랜치. `최신-화면-수정` 브랜치와 분리해서 작업한다.
+2026-11-28 · 로컬 `codex/api-integration` 브랜치. `최신-화면-수정` 브랜치와 분리해서 작업한다.
 
 사용자 요청에 따라 실제 API 호출, 문자 발송, 계정 생성, 문의 접수, 배정 응답, 브라우저 통합 테스트, 테스트 계정 검증은 수행하지 않았다. 코드 작성과 정적 검사·컴파일만 수행했다. 아래의 연결은 실서버 동작 확인 완료를 뜻하지 않는다.
 
@@ -108,3 +108,56 @@ BUSINESS_AUTH_MODE=api
 [민간 가입](https://app.notion.com/p/v1-business-auth-registrations-7dfd5c59d5e68288a96e01bbca53f0af),
 [문의 접수](https://app.notion.com/p/v1-business-inquiries-62cd5c59d5e68260bc7c01c437f8634d).
 나머지 상세 페이지는 위 API 명세 목록의 해당 행에서 열 수 있다.
+
+## 남은 API 문서 재확인 · 브랜치 정리 이후
+
+현재 브랜치는 `codex/api-integration`이다. 이전 이름은 `codex/senior-auth-api`이며, 세부 명세 대조 수정은 로컬 커밋 `90336e3`으로 보관했다. GitHub 업로드·PR·배포는 하지 않았다.
+
+### 프로필 계열 18개: 상세 본문 미작성
+
+다음 개별 Notion 페이지를 실제로 열었으나 속성(경로·메서드·설명·화면) 아래에는 빈 페이지 안내만 있다. 요청 필드, 성공 응답 구조, 실패 코드, 예제가 없어 연결 계약을 확정할 수 없다. 공개 Swagger 명세 파일도 다시 읽었으며 전체 37개(업무·인증 35 + 헬스 2)이고 아래 경로는 아직 없다. 문서 파일 조회만 했으며 업무 API 호출은 하지 않았다.
+
+- GET /v1/profile-questions
+- GET /v1/regions
+- GET /v1/seniors/me/profile
+- PATCH /v1/seniors/me/basic-info
+- PUT /v1/seniors/me/consents
+- PUT /v1/seniors/me/regions
+- PUT /v1/seniors/me/answers
+- GET /v1/seniors/me/interview
+- POST /v1/seniors/me/interview/follow-up
+- POST /v1/seniors/me/interviews
+- POST /v1/seniors/me/interviews/extract
+- GET /v1/seniors/me/experiences
+- POST /v1/seniors/me/experiences
+- PATCH /v1/seniors/me/experiences/{id}
+- DELETE /v1/seniors/me/experiences/{id}
+- POST /v1/seniors/me/evidence-files
+- POST /v1/seniors/me/evidence-files/{fileKey}/ocr
+- GET /v1/seniors/me/experiences/{id}/file
+
+연결에 필요한 자료는 각 API의 요청·응답 JSON 예시와 필수·nullable·허용값, 오류 코드다. 특히 프로필 완성도/미응답 질문 ID/이어하기 위치, 항목과 보기 ID·필수 여부, AI 후보와 확정 저장의 구분, 업로드 파일 형식·크기·multipart 필드명·파일 응답 형식을 확인해야 한다. 화면만 보고 이 값들을 만들어 보내지 않는다. 서버 미배포 자체가 선연결을 막는 것은 아니며, 요청·응답 계약 미확정이 현재 장애물이다.
+
+### 매칭: 최신 화면과 설계안의 차이
+
+매칭 대상·계산·전체 승인 상세 문서는 본문이 있지만 스스로 설계안이라고 명시한다. 최신 와이어프레임은 변경 이력의 2026-11-27 정리본을 기준으로 재확인했다.
+
+| 항목        | 최신 와이어프레임                                   | 현재 매칭 상세 명세                                     | 필요한 확정                            |
+| ----------- | --------------------------------------------------- | ------------------------------------------------------- | -------------------------------------- |
+| 유형별 작업 | 유형1/2/3 선택·결과·회차를 독립 보관                | 대상 조회는 recruitmentId 필수, 유형별 계약 미확정      | 유형 전달값, 회차 생성/조회·복원 방식  |
+| 대상 페이지 | 각 목록 10개, 검색/페이지와 무관하게 전체 대상 선택 | 기본20, seniorCursor/jobCursor 입력 이름은 BE 확인 대상 | 확정 커서·전체 선택 범위·전체 건수     |
+| 필수조건    | 완성한 필수 프로필만, 가능/불가 두 상태             | FEASIBLE/REVIEW/INFEASIBLE, 이동조건 판정               | REVIEW 제거 및 필수정보 완성 판정      |
+| 동점 처리   | 동점 순번 제거                                      | 공식 점수·동점 순번 누락/중복 검증                      | 동점 순번 없는 요청·계산 계약          |
+| 전체 승인   | 전체 배치안 확인 → 전체 승인                        | 개인별 확인 기록 필수, UNREVIEWED_ASSIGNMENTS 오류      | 전체 확인을 저장·검증하는 요청과 응답  |
+| 적합도      | 역량·선호·지역 40:25:25 정규화                      | 이동/통근 및 별도 근거가 남은 설계                      | 최신 입력 항목과 점수 응답             |
+| 결과·이력   | 요약 우선, 직전 계산 비교/업무 변경이력 제거        | previousRunId·이전 결과 비교 설계 존재                  | 화면에 필요한 현재 결과 요약·명단 응답 |
+
+구버전 계약을 호출하기 위해 최신 화면에 개인별 확인·동점 순번·통근 입력을 되살리지 않는다. 매칭을 완료로 표시하거나 시연 데이터를 실제 서버 계산 결과처럼 보여주지 않는다.
+
+### 이번에 추가로 반영한 확정된 화면 흐름
+
+민간 서비스는 로그인·가입 후 요청했던 화면과 선택 인재로 돌아간다. API 화면의 로그인 진입에 next를 보존하고, 로그인/가입 전환과 인증 완료에도 유지한다. 외부 URL·다른 역할·로그인 화면으로 돌아가는 값은 사용하지 않는다. 화면 브랜치 자체는 그대로 보존한다.
+
+프로필/인터뷰 미응답 이어하기와 최신 매칭 화면은 `최신-화면-수정`에 보관되어 있다. 이후 확정 API를 붙일 때 그 흐름을 기준으로 하며, 현재의 임시 API 화면을 최종 화면이라고 간주하지 않는다.
+
+참고: [최신 화면 변경 이력](https://jobdam-wireframe.vercel.app/change-history.html), [API 목록](https://app.notion.com/p/API-423d5c59d5e680358f16e21cb2f5d959).
