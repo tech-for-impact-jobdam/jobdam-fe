@@ -3,7 +3,7 @@ import "server-only";
 export type BeFetchOptions = Omit<
   RequestInit,
   "cache" | "redirect" | "credentials"
->;
+> & { pathBase?: "configured" | "origin" };
 
 export class BeHttpError extends Error {
   readonly status: number;
@@ -52,8 +52,13 @@ export async function beFetch(
       "BE 요청은 /health처럼 /로 시작하는 상대 경로를 사용하세요.",
     );
   }
-  const url = new URL(path.slice(1), `${base}/`);
-  const basePath = `${baseUrl.pathname.replace(/\/+$/, "")}/`;
+  const { pathBase = "configured", ...fetchOptions } = options;
+  if (pathBase === "origin" && !path.startsWith("/v1/"))
+    throw new Error("호스트 기준 요청은 /v1/ API 경로만 사용할 수 있습니다.");
+  const requestBase = pathBase === "origin" ? baseUrl.origin : base;
+  const url = new URL(path.slice(1), `${requestBase}/`);
+  const basePath =
+    pathBase === "origin" ? "/v1/" : `${baseUrl.pathname.replace(/\/+$/, "")}/`;
   if (url.origin !== baseUrl.origin || !url.pathname.startsWith(basePath)) {
     throw new Error("BE 요청 경로가 설정된 기본 경로를 벗어났습니다.");
   }
@@ -76,7 +81,7 @@ export async function beFetch(
   let response: Response;
   try {
     response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
       signal: options.signal
         ? AbortSignal.any([options.signal, timeout])
@@ -95,6 +100,9 @@ export async function beFetch(
     // Keep only documented machine codes/timestamps. Never expose upstream
     // messages, field reasons, request bodies, credentials or arbitrary details.
     const allowed = new Set([
+      "DEV_SIGNUP_PREVIEW",
+      "DEV_ACCOUNT_MISSING",
+      "UNAUTHENTICATED",
       "INVALID_JSON",
       "VALIDATION_FAILED",
       "OTP_RESEND_TOO_SOON",

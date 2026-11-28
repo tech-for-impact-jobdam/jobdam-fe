@@ -1,7 +1,11 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { SeniorAuthProvider } from "./senior-context";
-import { SESSION_COOKIE, SIGNUP_COOKIE } from "./senior-service";
+import {
+  SIGNUP_COOKIE,
+  allowsTestPhones,
+  createSeniorAuth,
+} from "./senior-service";
 import { SeniorShell } from "../senior/shell";
 export async function SeniorAuthBoundary({
   children,
@@ -10,13 +14,17 @@ export async function SeniorAuthBoundary({
 }) {
   const jar = await cookies();
   const mode = process.env.SENIOR_AUTH_MODE === "api" ? "api" : "demo";
-  // Presence only controls prototype navigation. Protected BE calls must still
-  // validate the opaque session; a /me/session validation API is not specified yet.
+  const session =
+    mode === "api"
+      ? await createSeniorAuth(jar).session()
+      : { ok: true as const, data: false };
   return (
     <SeniorAuthProvider
       value={{
         mode,
-        hasSession: !!jar.get(SESSION_COOKIE)?.value,
+        hasSession: session.ok && session.data,
+        sessionError: session.ok ? null : session.error.message,
+        allowTestPhones: mode === "api" && allowsTestPhones(),
         registrationPending: !!jar.get(SIGNUP_COOKIE)?.value,
       }}
     >

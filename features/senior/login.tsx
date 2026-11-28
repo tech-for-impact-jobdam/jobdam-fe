@@ -10,6 +10,7 @@ import {
   verifySeniorOtp,
 } from "../auth/senior-actions";
 import {
+  validSeniorPhone,
   challengeRemaining,
   type AuthResult,
   type Challenge,
@@ -79,7 +80,7 @@ function ApiLogin() {
     }
     return true;
   }
-  function enter(initialProfileCompleted: boolean, registered = false) {
+  function enter(registered = false) {
     const at = new Date().toISOString();
     // This cache is isolated from demo accounts. It is not proof of login and
     // will be replaced with server profile data when that API is available.
@@ -88,7 +89,7 @@ function ApiLogin() {
       phone,
       answers: { phone, ...(registered ? { name: name.trim() } : {}) },
       signedIn: true,
-      interviewSaved: initialProfileCompleted,
+      interviewSaved: false,
       ...(registered
         ? {
             termsAt: at,
@@ -100,10 +101,11 @@ function ApiLogin() {
           }
         : {}),
     });
-    router.push(initialProfileCompleted ? "/senior/home" : "/senior/interview");
+    router.replace(registered ? "/senior/interview" : "/senior/home");
+    router.refresh();
   }
   function send() {
-    if (!/^01[016789]\d{7,8}$/.test(phone)) {
+    if (!validSeniorPhone(phone, auth.allowTestPhones)) {
       setError("휴대전화 번호를 확인해 주세요.");
       return;
     }
@@ -123,7 +125,11 @@ function ApiLogin() {
       setCode("");
       setTries(0);
       submission.current = null;
-      setNotice("인증번호 발송을 요청했어요. 도착한 문자를 확인해 주세요.");
+      setNotice(
+        auth.allowTestPhones && phone.startsWith("000")
+          ? "테스트 인증 요청을 만들었어요. 팀 안내의 인증번호를 입력해 주세요."
+          : "인증번호 발송을 요청했어요. 도착한 문자를 확인해 주세요.",
+      );
     });
   }
   function verify() {
@@ -161,8 +167,7 @@ function ApiLogin() {
         }
         return;
       }
-      if (result.data.result === "SIGNED_IN")
-        enter(result.data.initialProfileCompleted);
+      if (result.data.result === "SIGNED_IN") enter();
       else {
         setRegistration(true);
         setChallenge(null);
@@ -190,6 +195,10 @@ function ApiLogin() {
         idempotencyKey: submission.current.key,
       });
       if (!result.ok) {
+        if (result.error.code === "DEV_SIGNUP_PREVIEW") {
+          setNotice(result.error.message);
+          return;
+        }
         showFailure(result);
         if (result.error.code === "IDEMPOTENCY_KEY_CONFLICT")
           submission.current = null;
@@ -209,7 +218,7 @@ function ApiLogin() {
         }
         return;
       }
-      enter(false, true);
+      enter(true);
     });
   }
   function restart() {
@@ -252,7 +261,7 @@ function ApiLogin() {
               이름 (필수)
               <input
                 autoComplete="name"
-                maxLength={100}
+                maxLength={50}
                 disabled={pending}
                 value={name}
                 onChange={(e) => setName(e.target.value)}

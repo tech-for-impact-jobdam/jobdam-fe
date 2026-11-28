@@ -1,6 +1,23 @@
 import "server-only";
 import { beFetch, BeHttpError } from "../../lib/server/be-fetch.ts";
-import type { AuthResult, Challenge, Verification } from "./contracts.ts";
+import {
+  validSeniorPhone,
+  type AuthResult,
+  type Challenge,
+  type Verification,
+} from "./contracts.ts";
+
+export function allowsTestPhones() {
+  try {
+    const url = new URL(process.env.BE_BASE_URL || "");
+    return (
+      (url.protocol === "https:" && !!process.env.DEV_API_KEY) ||
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export const SESSION_COOKIE = "__Host-jobdam_session";
 export const SIGNUP_COOKIE = "__Host-jobdam_signup";
@@ -22,6 +39,10 @@ const cookieOptions: CookieOptions = {
   path: "/",
 };
 const texts: Record<string, string> = {
+  DEV_SIGNUP_PREVIEW:
+    "가입 입력을 정상적으로 확인했어요. 테스트 번호이므로 계정은 만들지 않았어요.",
+  DEV_ACCOUNT_MISSING:
+    "개발용 테스트 계정이 준비되지 않았어요. 담당자에게 확인해 주세요.",
   OTP_INVALID: "인증번호가 맞지 않아요. 다시 확인해 주세요.",
   OTP_INVALIDATED: "인증번호가 만료되었거나 무효화되었어요. 다시 받아주세요.",
   OTP_RESEND_TOO_SOON: "잠시 후 인증번호를 다시 받을 수 있어요.",
@@ -110,12 +131,15 @@ export function createSeniorAuth(
     body: unknown,
     expectedStatus: number,
     idempotencyKey?: string,
+    signupToken?: string,
   ) {
-    const response = await request("/v1/auth/" + path, {
+    const response = await request(path, {
+      pathBase: "origin",
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+        ...(signupToken ? { Cookie: SIGNUP_COOKIE + "=" + signupToken } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -126,11 +150,14 @@ export function createSeniorAuth(
   return {
     async send(input: unknown): Promise<AuthResult<Challenge>> {
       const { phone } = object(input);
-      if (typeof phone !== "string" || !/^01[016789]\d{7,8}$/.test(phone))
+      if (
+        typeof phone !== "string" ||
+        !validSeniorPhone(phone, allowsTestPhones())
+      )
         return fail("VALIDATION_FAILED", "휴대전화 번호를 확인해 주세요.");
       try {
         const data = await post(
-          "otp-challenges",
+          "/v1/auth/otp-challenges",
           { phone, role: "SENIOR" },
           201,
         );
@@ -167,21 +194,19 @@ export function createSeniorAuth(
         );
       try {
         const data = await post(
-          "otp-verifications",
+          "/v1/auth/otp-verifications",
           { phoneVerificationId, code },
           200,
         );
         if (
-          data.result === "SIGNED_IN" &&
-          token(data.sessionId) &&
-          typeof data.initialProfileCompleted === "boolean"
+          (data.result === undefined || data.result === "SIGNED_IN") &&
+          token(data.sessionId)
         ) {
           establishSession(data.sessionId);
           return {
             ok: true,
             data: {
               result: "SIGNED_IN",
-              initialProfileCompleted: data.initialProfileCompleted,
             },
           };
         }
@@ -189,6 +214,7 @@ export function createSeniorAuth(
           data.result === "REGISTRATION_REQUIRED" &&
           token(data.signupToken)
         ) {
+          cookies.set(SESSION_COOKIE, "", { ...cookieOptions, maxAge: 0 });
           cookies.set(SIGNUP_COOKIE, data.signupToken, {
             ...cookieOptions,
             maxAge: 86400,
@@ -206,7 +232,7 @@ export function createSeniorAuth(
       if (
         typeof data.name !== "string" ||
         !data.name.trim() ||
-        data.name.trim().length > 100 ||
+        data.name.trim().length > 50 ||
         consents.terms !== true ||
         consents.privacy !== true
       )
@@ -227,14 +253,14 @@ export function createSeniorAuth(
         );
       try {
         const result = await post(
-          "registrations/seniors",
+          "/v1/seniors/auth/registrations",
           {
-            signupToken,
             name: data.name.trim(),
             consents: { terms: true, privacy: true },
           },
           201,
           data.idempotencyKey,
+          signupToken,
         );
         if (!token(result.sessionId))
           throw new Error("Invalid registration response");
@@ -250,6 +276,43 @@ export function createSeniorAuth(
           clearSignup();
         return failure(error);
       }
+    },
+    async session(): Promise<AuthResult<boolean>> {
+      const id = cookies.get(SESSION_COOKIE)?.value;
+      if (!token(id)) return { ok: true, data: false };
+      try {
+        const response = await request("/v1/auth/session", {
+          pathBase: "origin",
+          headers: { Cookie: SESSION_COOKIE + "=" + id },
+        });
+        if (response.status !== 204)
+          throw new Error("Unexpected session response");
+        return { ok: true, data: true };
+      } catch (error) {
+        if (error instanceof BeHttpError && error.status === 401)
+          return { ok: true, data: false };
+        return failure(error);
+      }
+    },
+    async logout(): Promise<AuthResult<null>> {
+      const id = cookies.get(SESSION_COOKIE)?.value;
+      if (token(id)) {
+        try {
+          const response = await request("/v1/auth/session", {
+            pathBase: "origin",
+            method: "DELETE",
+            headers: { Cookie: SESSION_COOKIE + "=" + id },
+          });
+          if (response.status !== 204)
+            throw new Error("Unexpected logout response");
+        } catch (error) {
+          if (!(error instanceof BeHttpError && error.status === 401))
+            return failure(error);
+        }
+      }
+      cookies.set(SESSION_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+      clearSignup();
+      return { ok: true, data: null };
     },
     clearSignup,
   };

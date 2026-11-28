@@ -5,8 +5,7 @@ export type Challenge = {
   resendAvailableAt: string;
 };
 export type Verification =
-  | { result: "SIGNED_IN"; initialProfileCompleted: boolean }
-  | { result: "REGISTRATION_REQUIRED" };
+  { result: "SIGNED_IN" } | { result: "REGISTRATION_REQUIRED" };
 export type AuthResult<T> =
   | { ok: true; data: T }
   | {
@@ -28,4 +27,11 @@ export function challengeRemaining(challenge: Challenge, now: number) {
       Math.ceil((Date.parse(challenge.resendAvailableAt) - now) / 1000),
     ),
   };
+}
+
+export function validSeniorPhone(phone: string, allowTestPhones = false) {
+  return (
+    /^010\d{8}$/.test(phone) ||
+    (allowTestPhones && /^00000001[01]0\d$/.test(phone))
+  );
 }

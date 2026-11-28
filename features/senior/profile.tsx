@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { SeniorLogout } from "../auth/senior-logout";
 import { useState, useRef } from "react";
 import { useSenior } from "./store";
 import { completion } from "./completion";
@@ -428,6 +429,7 @@ export function Profile({
           </section>
         </>
       )}
+      {!editing && <SeniorLogout />}
       {message && (
         <p role="status" className={s.notice}>
           {message}

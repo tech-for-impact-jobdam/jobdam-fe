@@ -24,3 +24,12 @@ export async function resetSeniorSignup() {
   if (process.env.SENIOR_AUTH_MODE !== "api") return;
   createSeniorAuth(await cookies()).clearSignup();
 }
+
+export async function logoutSenior() {
+  if (process.env.SENIOR_AUTH_MODE !== "api") return disabled<never>();
+  return createSeniorAuth(await cookies()).logout();
+}
+export async function checkSeniorSession() {
+  if (process.env.SENIOR_AUTH_MODE !== "api") return disabled<never>();
+  return createSeniorAuth(await cookies()).session();
+}
