@@ -114,6 +114,14 @@ export async function beFetch(
       "ROLE_CONFLICT",
       "SIGNUP_VERIFICATION_INVALIDATED",
       "IDEMPOTENCY_KEY_CONFLICT",
+      "FORBIDDEN",
+      "NOT_FOUND",
+      "VALIDATION_ERROR",
+      "ACTIVE_ASSIGNMENT",
+      "INVALID_TRANSITION",
+      "OFFER_ALREADY_CLOSED",
+      "TALENT_NOT_AVAILABLE",
+      "NO_RECEIVING_ORG",
     ]);
     const info: { code?: string; resendAvailableAt?: string } = {};
     const reader = response.body?.getReader();

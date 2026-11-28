@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { serviceAction } from "./actions";
 import type { ServiceOperation, ServiceInputs, ServiceData } from "./contracts";
 export class ServiceError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code: string = "REQUEST_FAILED",
   ) {
     super(message);
   }
@@ -15,14 +17,20 @@ export async function service<K extends ServiceOperation>(
   input: ServiceInputs[K],
 ): Promise<ServiceData[K]> {
   const result = await serviceAction(operation, input);
-  if (!result.ok)
-    throw new ServiceError(result.error.status, result.error.message);
+  if (!result.ok) {
+    throw new ServiceError(
+      result.error.status,
+      result.error.message,
+      result.error.code,
+    );
+  }
   return result.data as ServiceData[K];
 }
 export function useService<K extends ServiceOperation>(
   operation: K,
   input: ServiceInputs[K],
 ) {
+  const router = useRouter();
   const key = JSON.stringify(input);
   const [state, setState] = useState<{
     key: string;
@@ -42,6 +50,11 @@ export function useService<K extends ServiceOperation>(
         if (active) setState({ key, data, error: "", loading: false });
       })
       .catch((error) => {
+        if (active && error instanceof ServiceError && error.status === 401) {
+          const audience = window.location.pathname.split("/")[1];
+          if (["senior", "org", "business"].includes(audience))
+            router.replace("/" + audience + "/login");
+        }
         if (active)
           setState({
             key,
@@ -56,7 +69,7 @@ export function useService<K extends ServiceOperation>(
     return () => {
       active = false;
     };
-  }, [operation, key, version]);
+  }, [operation, key, version, router]);
   return {
     ...state,
     data: state.key === key ? state.data : null,
@@ -65,6 +78,7 @@ export function useService<K extends ServiceOperation>(
   };
 }
 export function useMutation() {
+  const router = useRouter();
   const busy = useRef(false),
     retry = useRef<{ signature: string; key: string } | null>(null);
   const [pending, setPending] = useState(false),
@@ -84,6 +98,11 @@ export function useMutation() {
       });
       retry.current = null;
     } catch (error) {
+      if (error instanceof ServiceError && error.status === 401) {
+        const audience = window.location.pathname.split("/")[1];
+        if (["senior", "org", "business"].includes(audience))
+          router.replace("/" + audience + "/login");
+      }
       setMessage(
         error instanceof Error ? error.message : "요청을 처리하지 못했습니다.",
       );

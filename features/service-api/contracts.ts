@@ -37,7 +37,7 @@ export type ServiceInputs = {
     body:
       | { decision: "ACCEPT"; conditionsRead: true }
       | { decision: "REJECT"; rejectReason: string };
-    idempotencyKey?: string;
+    idempotencyKey: string;
   };
   seniorConsents: {
     params?: Record<string, never>;

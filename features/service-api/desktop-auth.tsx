@@ -32,14 +32,27 @@ export function DesktopAuth() {
   const mutation = useMutation(),
     retry = useRef<{ signature: string; key: string } | null>(null);
   const [now, setNow] = useState(0);
+  const [resendAt, setResendAt] = useState(0);
   const remaining = challenge
     ? challengeRemaining(challenge, now)
-    : { valid: 0, resend: 0 };
+    : { valid: 0, resend: Math.max(0, Math.ceil((resendAt - now) / 1000)) };
   useEffect(() => {
-    if (!challenge) return;
+    if (!challenge && !resendAt) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [challenge]);
+  }, [challenge, resendAt]);
+  function sendFailure(error: { message: string; resendAvailableAt?: string }) {
+    if (error.resendAvailableAt) {
+      setResendAt(Date.parse(error.resendAvailableAt));
+      setNow(Date.now());
+      setChallenge((current) =>
+        current
+          ? { ...current, resendAvailableAt: error.resendAvailableAt! }
+          : null,
+      );
+    }
+    throw Error(error.message);
+  }
   function finish() {
     router.replace("/" + ctx.audience);
     router.refresh();
@@ -146,8 +159,9 @@ export function DesktopAuth() {
                   phone: phone.replace(/\D/g, ""),
                   authType: join ? "SIGNUP" : "LOGIN",
                 });
-                if (!result.ok) throw Error(result.error.message);
+                if (!result.ok) return sendFailure(result.error);
                 setChallenge(result.data);
+                setResendAt(Date.parse(result.data.resendAvailableAt));
                 setNow(Date.now());
                 setFailures(0);
               });
@@ -234,6 +248,7 @@ export function DesktopAuth() {
                       onChange={(e) => {
                         setPhone(e.target.value);
                         setChallenge(null);
+                        setResendAt(0);
                         setCode("");
                       }}
                       required
@@ -269,8 +284,11 @@ export function DesktopAuth() {
                               phone: phone.replace(/\D/g, ""),
                               authType: join ? "SIGNUP" : "LOGIN",
                             });
-                            if (!result.ok) throw Error(result.error.message);
+                            if (!result.ok) return sendFailure(result.error);
                             setChallenge(result.data);
+                            setResendAt(
+                              Date.parse(result.data.resendAvailableAt),
+                            );
                             setNow(Date.now());
                             setCode("");
                             setFailures(0);
@@ -287,14 +305,22 @@ export function DesktopAuth() {
                 </>
               )}
               <div className="actions">
-                <button className="button primary" disabled={mutation.pending}>
+                <button
+                  className="button primary"
+                  disabled={
+                    mutation.pending ||
+                    (!registration && !challenge && remaining.resend > 0)
+                  }
+                >
                   {mutation.pending
                     ? "처리 중…"
                     : registration
                       ? "동의하고 가입 완료"
                       : challenge
                         ? "인증번호 확인"
-                        : "인증번호 받기"}
+                        : remaining.resend > 0
+                          ? `인증번호 받기 (${remaining.resend}초 후)`
+                          : "인증번호 받기"}
                 </button>
               </div>
               {mutation.message && (

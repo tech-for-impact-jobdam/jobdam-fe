@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useDesktopApi } from "./desktop-context";
 import { DesktopAuth } from "./desktop-auth";
 import { logoutDesktop } from "../auth/desktop-actions";
@@ -1040,13 +1040,22 @@ function InquiryDetail({
               메모 저장
             </button>
             {d.status === "RECEIVED" ? (
-              <button
-                className="button primary"
-                disabled={m.pending}
-                onClick={() => transition("IN_PROGRESS")}
-              >
-                처리 시작
-              </button>
+              <>
+                <button
+                  className="button primary"
+                  disabled={m.pending}
+                  onClick={() => transition("IN_PROGRESS")}
+                >
+                  처리 시작
+                </button>
+                <button
+                  className="button"
+                  disabled={m.pending}
+                  onClick={() => transition("CLOSED")}
+                >
+                  문의 종료
+                </button>
+              </>
             ) : d.status === "IN_PROGRESS" ? (
               <>
                 <button
@@ -1064,7 +1073,15 @@ function InquiryDetail({
                   문의 종료
                 </button>
               </>
-            ) : null}
+            ) : (
+              <button
+                className="button primary"
+                disabled={m.pending}
+                onClick={() => transition("IN_PROGRESS")}
+              >
+                다시 처리하기
+              </button>
+            )}
           </div>
           <Message text={m.message} />
         </>
@@ -1073,10 +1090,18 @@ function InquiryDetail({
   );
   function transition(status: "IN_PROGRESS" | "COMPLETED" | "CLOSED") {
     m.run(async () => {
-      await service("transitionInquiry", {
-        params: { inquiryId: id },
-        body: { status },
-      });
+      try {
+        await service("transitionInquiry", {
+          params: { inquiryId: id },
+          body: { status },
+        });
+      } catch (error) {
+        if (error instanceof ServiceError && error.status === 409) {
+          q.refresh();
+          refreshList();
+        }
+        throw error;
+      }
       q.refresh();
       refreshList();
       m.setMessage("문의 상태를 저장했습니다.");
@@ -1242,6 +1267,60 @@ function ExistingJobEditor({ id }: { id: string }) {
 }
 function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
   const [uncertain, setUncertain] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const { draftScope } = useDesktopApi();
+  const draftKey = draftScope
+    ? "jobdam:job-draft:" + draftScope + ":" + (existing?.id || "new")
+    : null;
+  function clearDraft() {
+    try {
+      if (draftKey) localStorage.removeItem(draftKey);
+    } catch {
+      // A browser storage failure must not turn a successful API save into a retry.
+    }
+  }
+  function saveDraft() {
+    m.run(async () => {
+      if (!draftKey || !form.current)
+        throw Error("로그인 정보를 확인해 주세요.");
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify([...new FormData(form.current).entries()]),
+      );
+      m.setMessage("이 브라우저에 임시저장했습니다.");
+    });
+  }
+  function restoreDraft() {
+    m.run(async () => {
+      const raw = draftKey && localStorage.getItem(draftKey);
+      if (!raw || !form.current) throw Error("저장한 초안이 없습니다.");
+      const entries: unknown = JSON.parse(raw);
+      if (
+        !Array.isArray(entries) ||
+        !entries.every(
+          (v) =>
+            Array.isArray(v) &&
+            v.length === 2 &&
+            v.every((x) => typeof x === "string"),
+        )
+      )
+        throw Error("저장한 초안을 읽지 못했습니다.");
+      const values = new Map<string, string[]>();
+      for (const [name, value] of entries as [string, string][])
+        values.set(name, [...(values.get(name) || []), value]);
+      for (const el of Array.from(form.current.elements)) {
+        if (el instanceof HTMLInputElement && el.type === "checkbox")
+          el.checked = !!values.get(el.name)?.includes(el.value);
+        else if (
+          el instanceof HTMLInputElement ||
+          el instanceof HTMLSelectElement ||
+          el instanceof HTMLTextAreaElement
+        )
+          el.value = values.get(el.name)?.[0] || "";
+      }
+      m.setMessage("임시저장한 내용을 불러왔습니다.");
+    });
+  }
   const regions = useService("seniorJobs", { query: { limit: 100 } }),
     router = useRouter(),
     m = useMutation();
@@ -1254,6 +1333,7 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
     <>
       <h2>{existing ? "일자리 수정" : "새 일자리 등록"}</h2>
       <form
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           const d = new FormData(e.currentTarget);
@@ -1302,14 +1382,39 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
             if (!options.has(body.regionId))
               throw Error("근무지역을 선택해 주세요.");
             if (existing) {
+              const changed = Object.fromEntries(
+                Object.entries(body).filter(([key, value]) => {
+                  if (key === "jobType" && !value && existing.jobType === null)
+                    return false;
+                  const previous = existing[key as keyof typeof existing];
+                  if (
+                    ["workStartTime", "workEndTime"].includes(key) &&
+                    typeof value === "string" &&
+                    typeof previous === "string"
+                  )
+                    return value.slice(0, 5) !== previous.slice(0, 5);
+                  if (key === "workDays")
+                    return (
+                      JSON.stringify([...(value as string[])].sort()) !==
+                      JSON.stringify([...existing.workDays].sort())
+                    );
+                  return JSON.stringify(value) !== JSON.stringify(previous);
+                }),
+              ) as ServiceInputs["saveJob"]["body"];
+              if (!Object.keys(changed).length) {
+                m.setMessage("변경한 내용이 없습니다.");
+                return;
+              }
               await service("saveJob", {
                 params: { jobId: existing.id },
-                body,
+                body: changed,
               });
+              clearDraft();
               router.push("/org/jobs/" + existing.id);
             } else {
               try {
                 const r = await service("createJob", { body });
+                clearDraft();
                 router.push("/org/jobs/" + r.id);
               } catch (error) {
                 if (error instanceof ServiceError && error.status >= 500) {
@@ -1484,6 +1589,24 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
             있습니다.
           </p>
         )}
+        <div className="actions">
+          <button
+            type="button"
+            className="button"
+            disabled={m.pending || !draftKey}
+            onClick={saveDraft}
+          >
+            임시저장
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={m.pending || !draftKey}
+            onClick={restoreDraft}
+          >
+            임시저장 불러오기
+          </button>
+        </div>
         <button
           className="button primary"
           disabled={m.pending || !options.size || uncertain}

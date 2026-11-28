@@ -1,6 +1,11 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
-import { createSeniorAuth, SIGNUP_COOKIE } from "../auth/senior-service";
+import {
+  createSeniorAuth,
+  SIGNUP_COOKIE,
+  SESSION_COOKIE,
+} from "../auth/senior-service";
 import { DesktopApiProvider } from "./desktop-context";
 export async function DesktopApiBoundary({
   audience,
@@ -37,6 +42,12 @@ export async function DesktopApiBoundary({
         hasSession: session.ok && session.data,
         registrationPending: !!jar.get(SIGNUP_COOKIE)?.value,
         sessionError: session.ok ? null : session.error.message,
+        draftScope:
+          session.ok && session.data
+            ? createHash("sha256")
+                .update("jobdam-job-draft:" + jar.get(SESSION_COOKIE)!.value)
+                .digest("hex")
+            : undefined,
       }}
     >
       {children}

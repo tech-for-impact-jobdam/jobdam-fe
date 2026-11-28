@@ -198,6 +198,29 @@ export async function requestService(
     return { ok: true, data: project(result, entry.response) };
   } catch (error) {
     if (error instanceof BeHttpError) {
+      if (error.status === 401) {
+        (await cookies()).set(SESSION_COOKIE, "", {
+          httpOnly: true,
+          secure: true,
+          sameSite: "lax",
+          path: "/",
+          maxAge: 0,
+        });
+      }
+      const specific: Record<string, string> = {
+        ACTIVE_ASSIGNMENT:
+          "진행 중인 배정이 있어 근무조건을 변경할 수 없습니다. 배정 상태를 먼저 확인해 주세요.",
+        INVALID_TRANSITION:
+          "현재 상태에서는 선택한 처리로 변경할 수 없습니다. 최신 문의 상태를 다시 확인해 주세요.",
+        OFFER_ALREADY_CLOSED:
+          "이미 응답했거나 기관에서 종료한 제안입니다. 최신 상태를 확인해 주세요.",
+        TALENT_NOT_AVAILABLE:
+          "이 인재는 현재 공개되어 있지 않습니다. 인재풀에서 다시 선택해 주세요.",
+        NO_RECEIVING_ORG:
+          "이 인재의 문의를 받을 소속 기관이 없습니다. 담당 기관에 확인해 주세요.",
+        IDEMPOTENCY_KEY_CONFLICT:
+          "이전 제출과 요청 내용이 다릅니다. 최초 제출 결과와 내용을 확인해 주세요.",
+      };
       const messages: Record<number, string> = {
         401: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
         403: "이 작업을 이용할 권한이 없거나 승인이 필요합니다.",
@@ -210,7 +233,8 @@ export async function requestService(
       return fail(
         error.status,
         error.code || "REQUEST_FAILED",
-        messages[error.status] ||
+        specific[error.code || ""] ||
+          messages[error.status] ||
           "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
       );
     }

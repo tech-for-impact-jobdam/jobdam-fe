@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSeniorAuth } from "../auth/senior-context";
 import { SeniorLogout } from "../auth/senior-logout";
 import {
+  ServiceError,
   service,
   useService,
   useMutation,
@@ -305,15 +306,29 @@ function Offer({
   const offer = query.data,
     job = offer?.jobSnapshot || fallbackJob;
   async function respond(accept: boolean) {
-    await mutation.run(async () => {
+    await mutation.run(async (key) => {
       if (accept && !read) throw Error("근무조건을 먼저 확인해 주세요.");
       if (!accept && !reason.trim()) throw Error("거절 사유를 입력해 주세요.");
-      await service("respondOffer", {
-        params: { offerId: id },
-        body: accept
+      const body: import("./contracts").ServiceInputs["respondOffer"]["body"] =
+        accept
           ? { decision: "ACCEPT", conditionsRead: true }
-          : { decision: "REJECT", rejectReason: reason.trim() },
-      });
+          : { decision: "REJECT", rejectReason: reason.trim() };
+      try {
+        await service("respondOffer", {
+          params: { offerId: id },
+          body,
+          idempotencyKey: key(JSON.stringify({ id, body })),
+        });
+      } catch (error) {
+        if (
+          error instanceof ServiceError &&
+          [404, 409].includes(error.status)
+        ) {
+          query.refresh();
+          refreshSummary();
+        }
+        throw error;
+      }
       setRejecting(false);
       query.refresh();
       refreshSummary();

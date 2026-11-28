@@ -6,6 +6,7 @@ export type DesktopApiContextValue = {
   hasSession: boolean;
   registrationPending: boolean;
   sessionError: string | null;
+  draftScope?: string;
 };
 const context = createContext<DesktopApiContextValue>({
   audience: "org",
