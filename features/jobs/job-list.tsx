@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiJobList } from "../service-api/senior";
 import { useState } from "react";
 import { seniorJobs } from "@/features/senior/jobs-data";
 import type { Job } from "./data";
@@ -7,7 +9,14 @@ import { InterestButton } from "./interest-button";
 import { useInterests } from "./use-interests";
 import { EmptyJobs } from "./empty-jobs";
 import styles from "./jobs.module.css";
-export function JobList({ items = seniorJobs }: { items?: Job[] }) {
+export function JobList(props: { items?: Job[] }) {
+  return useSeniorAuth().mode === "api" ? (
+    <ApiJobList />
+  ) : (
+    <DemoJobList {...props} />
+  );
+}
+function DemoJobList({ items = seniorJobs }: { items?: Job[] }) {
   const [onlyInterested, setOnlyInterested] = useState(false);
   const { ids } = useInterests();
   const visible = items.filter(

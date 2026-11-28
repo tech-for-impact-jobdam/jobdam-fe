@@ -1,0 +1,2933 @@
+{
+  "seniorJobs": {
+    "method": "GET",
+    "path": "/v1/jobs",
+    "role": "senior",
+    "public": true,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interestOnly": {
+          "type": "boolean",
+          "default": false
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "programType": {
+                "type": "string",
+                "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+              },
+              "regionId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "workDays": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+                }
+              },
+              "timeSlot": {
+                "type": "string",
+                "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+                "nullable": true
+              },
+              "remaining": {
+                "type": "integer"
+              },
+              "regionLabel": {
+                "type": "string"
+              },
+              "interested": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "programType",
+              "description",
+              "regionId",
+              "workDays",
+              "timeSlot",
+              "remaining",
+              "regionLabel",
+              "interested"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["items", "nextCursor"]
+    },
+    "idempotent": false
+  },
+  "seniorJob": {
+    "method": "GET",
+    "path": "/v1/jobs/{jobId}",
+    "role": "senior",
+    "public": true,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobCategory": {
+          "type": "string",
+          "maxLength": 50,
+          "nullable": true
+        },
+        "programType": {
+          "type": "string",
+          "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+        },
+        "regionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 10,
+          "nullable": true
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "nullable": true
+        },
+        "addressDetail": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "workDays": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+          }
+        },
+        "timeSlot": {
+          "type": "string",
+          "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+          "nullable": true
+        },
+        "workStartTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "workEndTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "monthlyHours": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "nullable": true
+        },
+        "scheduleNote": {
+          "type": "string",
+          "maxLength": 255,
+          "nullable": true
+        },
+        "payAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999999,
+          "nullable": true
+        },
+        "payType": {
+          "type": "string",
+          "enum": ["MONTHLY", "HOURLY"]
+        },
+        "payNote": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "supportNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "qualificationNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "occupiedCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "OPEN", "CLOSED"]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "profileItemId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "requirementLevel": {
+                "type": "string",
+                "enum": ["REQUIRED", "PREFERRED"]
+              },
+              "requiredLevel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": ["profileItemId", "requirementLevel", "requiredLevel"]
+          }
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining": {
+          "type": "integer"
+        },
+        "organizationId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "interested": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "title",
+        "jobCategory",
+        "programType",
+        "description",
+        "regionId",
+        "postalCode",
+        "address",
+        "addressDetail",
+        "workDays",
+        "timeSlot",
+        "workStartTime",
+        "workEndTime",
+        "monthlyHours",
+        "scheduleNote",
+        "payAmount",
+        "payType",
+        "payNote",
+        "supportNote",
+        "qualificationNote",
+        "capacity",
+        "occupiedCount",
+        "status",
+        "requirements",
+        "id",
+        "pending",
+        "confirmed",
+        "remaining",
+        "organizationId",
+        "createdAt",
+        "updatedAt",
+        "interested"
+      ]
+    },
+    "idempotent": false
+  },
+  "addInterest": {
+    "method": "PUT",
+    "path": "/v1/seniors/me/interests/{jobId}",
+    "role": "senior",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "interested": {
+          "type": "boolean",
+          "enum": [true]
+        }
+      },
+      "required": ["jobId", "interested"]
+    },
+    "idempotent": false
+  },
+  "removeInterest": {
+    "method": "DELETE",
+    "path": "/v1/seniors/me/interests/{jobId}",
+    "role": "senior",
+    "public": false,
+    "status": 204,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": null,
+    "idempotent": false
+  },
+  "seniorSummary": {
+    "method": "GET",
+    "path": "/v1/seniors/me/summary",
+    "role": "senior",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "homeState": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "OFFERED",
+            "WAITING_ASSIGNMENT",
+            "UNDER_REVIEW",
+            "PROFILE"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "applicationStatus": {
+          "type": "string",
+          "enum": [
+            "NOT_APPLIED",
+            "RECEIVED",
+            "SCREENING",
+            "SELECTED",
+            "WAITLISTED",
+            "REJECTED"
+          ]
+        },
+        "assignmentStatus": {
+          "type": "string",
+          "enum": ["UNASSIGNED", "PENDING", "CONFIRMED"]
+        },
+        "offer": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["PROPOSED", "ACCEPTED"]
+            },
+            "jobSnapshot": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$"
+                },
+                "address": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "addressDetail": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "workDays": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "workStartTime": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "workEndTime": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "payAmount": {
+                  "type": "number",
+                  "nullable": true
+                },
+                "payType": {
+                  "type": "string",
+                  "enum": ["MONTHLY", "HOURLY"]
+                },
+                "payNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "supportNote": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "description",
+                "address",
+                "addressDetail",
+                "workDays",
+                "workStartTime",
+                "workEndTime",
+                "payAmount",
+                "payType",
+                "payNote",
+                "supportNote"
+              ],
+              "additionalProperties": false,
+              "nullable": true
+            }
+          },
+          "required": ["id", "title", "status", "jobSnapshot"],
+          "additionalProperties": false,
+          "nullable": true
+        }
+      },
+      "required": [
+        "homeState",
+        "displayName",
+        "applicationStatus",
+        "assignmentStatus",
+        "offer"
+      ],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "seniorOffer": {
+    "method": "GET",
+    "path": "/v1/seniors/me/offers/{offerId}",
+    "role": "senior",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offerId"],
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PROPOSED", "ACCEPTED", "REJECTED", "CANCELED"]
+        },
+        "proposedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "respondedAt": {
+          "type": "string",
+          "format": "date-time",
+          "nullable": true
+        },
+        "proposalNote": {
+          "type": "string",
+          "nullable": true
+        },
+        "rejectReason": {
+          "type": "string",
+          "nullable": true
+        },
+        "jobSnapshot": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "address": {
+              "type": "string",
+              "nullable": true
+            },
+            "addressDetail": {
+              "type": "string",
+              "nullable": true
+            },
+            "workDays": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "workStartTime": {
+              "type": "string",
+              "nullable": true
+            },
+            "workEndTime": {
+              "type": "string",
+              "nullable": true
+            },
+            "payAmount": {
+              "type": "number",
+              "nullable": true
+            },
+            "payType": {
+              "type": "string",
+              "enum": ["MONTHLY", "HOURLY"]
+            },
+            "payNote": {
+              "type": "string",
+              "nullable": true
+            },
+            "supportNote": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "description",
+            "address",
+            "addressDetail",
+            "workDays",
+            "workStartTime",
+            "workEndTime",
+            "payAmount",
+            "payType",
+            "payNote",
+            "supportNote"
+          ],
+          "additionalProperties": false,
+          "nullable": true
+        }
+      },
+      "required": [
+        "id",
+        "jobId",
+        "status",
+        "proposedAt",
+        "respondedAt",
+        "proposalNote",
+        "rejectReason",
+        "jobSnapshot"
+      ],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "respondOffer": {
+    "method": "PUT",
+    "path": "/v1/seniors/me/offers/{offerId}/response",
+    "role": "senior",
+    "public": false,
+    "status": 200,
+    "body": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "type": "string",
+              "enum": ["ACCEPT"]
+            },
+            "conditionsRead": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["decision", "conditionsRead"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "type": "string",
+              "enum": ["REJECT"]
+            },
+            "rejectReason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "required": ["decision", "rejectReason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offerId"],
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "offerId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACCEPTED", "REJECTED"]
+        },
+        "assignmentStatus": {
+          "type": "string",
+          "enum": ["CONFIRMED", "UNASSIGNED"]
+        },
+        "respondedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["offerId", "status", "assignmentStatus", "respondedAt"],
+      "additionalProperties": false
+    },
+    "idempotent": true
+  },
+  "seniorConsents": {
+    "method": "GET",
+    "path": "/v1/seniors/me/consents",
+    "role": "senior",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "required": ["consents"],
+      "properties": {
+        "consents": {
+          "type": "object",
+          "required": ["terms", "privacy", "marketing"],
+          "properties": {
+            "terms": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "marketing": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "idempotent": false
+  },
+  "saveConsents": {
+    "method": "PATCH",
+    "path": "/v1/me/consents",
+    "role": "common",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["marketing"],
+      "properties": {
+        "marketing": {
+          "type": "boolean"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "required": ["consents", "changedAt"],
+      "properties": {
+        "consents": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["marketing"],
+          "properties": {
+            "marketing": {
+              "type": "boolean"
+            }
+          }
+        },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "idempotent": false
+  },
+  "consentEvents": {
+    "method": "GET",
+    "path": "/v1/me/consent-events",
+    "role": "common",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "required": ["items", "nextCursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["purpose", "granted", "version", "at"],
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "enum": ["TERMS", "PRIVACY", "MARKETING", "PUBLIC_PROFILE"]
+              },
+              "granted": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      }
+    },
+    "idempotent": false
+  },
+  "businessMe": {
+    "method": "GET",
+    "path": "/v1/business/me",
+    "role": "business",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "companyName": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string",
+          "nullable": true
+        },
+        "consents": {
+          "type": "object",
+          "properties": {
+            "terms": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "marketing": {
+              "type": "boolean"
+            }
+          },
+          "required": ["terms", "privacy", "marketing"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["name", "phone", "companyName", "email", "consents"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "talents": {
+    "method": "GET",
+    "path": "/v1/public/talents",
+    "role": "business",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "q": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "publicId": {
+                "type": "string"
+              },
+              "careerSummary": {
+                "type": "string"
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "wishes": {
+                "type": "object",
+                "properties": {
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "timeSlots": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["tasks", "regions", "timeSlots"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["publicId", "careerSummary", "skills", "wishes"],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["items", "nextCursor"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "talent": {
+    "method": "GET",
+    "path": "/v1/public/talents/{publicId}",
+    "role": "business",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publicId"],
+      "properties": {
+        "publicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "publicId": {
+          "type": "string"
+        },
+        "careerSummary": {
+          "type": "string"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "wishes": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "regions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "timeSlots": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["tasks", "regions", "timeSlots"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["publicId", "careerSummary", "skills", "wishes"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "createInquiry": {
+    "method": "POST",
+    "path": "/v1/business/inquiries",
+    "role": "business",
+    "public": false,
+    "status": 201,
+    "body": {
+      "type": "object",
+      "properties": {
+        "publicId": {
+          "type": "string",
+          "nullable": true
+        },
+        "supportRequested": {
+          "type": "boolean"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contactConsent": {
+          "type": "boolean",
+          "enum": [true]
+        }
+      },
+      "required": ["content", "contactConsent"],
+      "additionalProperties": false
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inquiryType": {
+          "type": "string",
+          "enum": ["TARGETED", "GENERAL"]
+        },
+        "publicId": {
+          "type": "string",
+          "nullable": true
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RECEIVED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "inquiryType", "publicId", "status", "createdAt"],
+      "additionalProperties": false
+    },
+    "idempotent": true
+  },
+  "orgMe": {
+    "method": "GET",
+    "path": "/v1/org/me",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "organizationName": {
+          "type": "string"
+        },
+        "consents": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "terms": {
+              "type": "boolean"
+            },
+            "privacy": {
+              "type": "boolean"
+            },
+            "marketing": {
+              "type": "boolean"
+            }
+          },
+          "required": ["terms", "privacy", "marketing"]
+        }
+      },
+      "required": ["name", "organizationName", "consents"]
+    },
+    "idempotent": false
+  },
+  "dashboard": {
+    "method": "GET",
+    "path": "/v1/org/dashboard",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "organization": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["name"]
+        },
+        "assignments": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pending": {
+              "type": "integer"
+            },
+            "confirmed": {
+              "type": "integer"
+            },
+            "unassigned": {
+              "type": "integer"
+            }
+          },
+          "required": ["pending", "confirmed", "unassigned"],
+          "nullable": true
+        },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "remaining": {
+              "type": "integer"
+            }
+          },
+          "required": ["remaining"]
+        },
+        "inquiries": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer"
+            },
+            "unread": {
+              "type": "integer"
+            },
+            "received": {
+              "type": "integer"
+            },
+            "inProgress": {
+              "type": "integer"
+            },
+            "completed": {
+              "type": "integer"
+            },
+            "closed": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "unread",
+            "received",
+            "inProgress",
+            "completed",
+            "closed"
+          ]
+        },
+        "recentOffers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["PROPOSED", "ACCEPTED", "REJECTED", "CANCELED"]
+              }
+            },
+            "required": ["name", "status"]
+          }
+        }
+      },
+      "required": [
+        "organization",
+        "assignments",
+        "jobs",
+        "inquiries",
+        "recentOffers"
+      ]
+    },
+    "idempotent": false
+  },
+  "orgSeniors": {
+    "method": "GET",
+    "path": "/v1/org/seniors",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "participationType": {
+          "enum": ["TYPE_1", "TYPE_2", "TYPE_3"],
+          "type": "string"
+        },
+        "applicationStatus": {
+          "enum": [
+            "NOT_APPLIED",
+            "RECEIVED",
+            "SCREENING",
+            "SELECTED",
+            "WAITLISTED",
+            "REJECTED"
+          ],
+          "type": "string"
+        },
+        "assignmentStatus": {
+          "enum": ["UNASSIGNED", "PENDING", "CONFIRMED"],
+          "type": "string"
+        },
+        "profileState": {
+          "enum": ["COMPLETE", "INCOMPLETE"],
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seniorId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "participationType": {
+                "type": "string",
+                "enum": ["TYPE_1", "TYPE_2", "TYPE_3", null],
+                "nullable": true
+              },
+              "experienceSummary": {
+                "type": "string"
+              },
+              "applicationStatus": {
+                "type": "string",
+                "enum": [
+                  "NOT_APPLIED",
+                  "RECEIVED",
+                  "SCREENING",
+                  "SELECTED",
+                  "WAITLISTED",
+                  "REJECTED"
+                ]
+              },
+              "profileState": {
+                "type": "string",
+                "enum": ["COMPLETE", "INCOMPLETE"]
+              },
+              "assignmentStatus": {
+                "type": "string",
+                "enum": ["UNASSIGNED", "PENDING", "CONFIRMED"]
+              }
+            },
+            "required": [
+              "seniorId",
+              "name",
+              "participationType",
+              "experienceSummary",
+              "applicationStatus",
+              "profileState",
+              "assignmentStatus"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["items", "nextCursor"]
+    },
+    "idempotent": false
+  },
+  "orgSenior": {
+    "method": "GET",
+    "path": "/v1/org/seniors/{seniorId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seniorId"],
+      "properties": {
+        "seniorId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "section": {
+          "enum": ["WORK_PROFILE", "CONDITIONS", "ADMIN", "EVIDENCE"],
+          "type": "string"
+        }
+      },
+      "required": ["section"]
+    },
+    "response": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seniorId": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "participationType": {
+              "type": "string",
+              "enum": ["TYPE_1", "TYPE_2", "TYPE_3", null],
+              "nullable": true
+            },
+            "section": {
+              "type": "string",
+              "enum": ["WORK_PROFILE"]
+            },
+            "experiences": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "experienceType": {
+                    "type": "string",
+                    "enum": ["CAREER", "LIFE", "EDUCATION", "LICENSE"]
+                  },
+                  "skills": {
+                    "type": "string"
+                  }
+                },
+                "required": ["experienceType", "title", "description", "skills"]
+              }
+            },
+            "regionAny": {
+              "type": "boolean"
+            },
+            "regionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              }
+            },
+            "preferredTaskNote": {
+              "type": "string",
+              "nullable": true
+            },
+            "interestedJobIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              }
+            }
+          },
+          "required": [
+            "seniorId",
+            "name",
+            "participationType",
+            "section",
+            "experiences",
+            "regionAny",
+            "regionIds",
+            "preferredTaskNote",
+            "interestedJobIds"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seniorId": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "section": {
+              "type": "string",
+              "enum": ["CONDITIONS"]
+            },
+            "answers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "profileItemId": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "level": {
+                    "type": "integer"
+                  },
+                  "textValue": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": ["SELF", "INTERVIEW", "AI", "ORG", "IMPORT"]
+                  }
+                },
+                "required": ["profileItemId", "level", "textValue", "source"]
+              }
+            }
+          },
+          "required": ["seniorId", "section", "answers"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seniorId": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "participationType": {
+              "type": "string",
+              "enum": ["TYPE_1", "TYPE_2", "TYPE_3", null],
+              "nullable": true
+            },
+            "section": {
+              "type": "string",
+              "enum": ["ADMIN"]
+            },
+            "programType": {
+              "type": "string",
+              "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY", null],
+              "nullable": true
+            },
+            "applicationStatus": {
+              "type": "string",
+              "enum": [
+                "NOT_APPLIED",
+                "RECEIVED",
+                "SCREENING",
+                "SELECTED",
+                "WAITLISTED",
+                "REJECTED"
+              ]
+            },
+            "eligibilityStatus": {
+              "type": "string",
+              "enum": ["UNCHECKED", "ELIGIBLE", "INELIGIBLE"]
+            }
+          },
+          "required": [
+            "seniorId",
+            "name",
+            "participationType",
+            "section",
+            "programType",
+            "applicationStatus",
+            "eligibilityStatus"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "documents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "experienceId": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "experienceType": {
+                    "type": "string",
+                    "enum": ["CAREER", "LIFE", "EDUCATION", "LICENSE"]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": ["SELF", "INTERVIEW", "OCR", "ORG", "IMPORT"]
+                  }
+                },
+                "required": [
+                  "experienceId",
+                  "experienceType",
+                  "title",
+                  "source"
+                ]
+              }
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "experienceId": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*$"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": ["SELF", "INTERVIEW", "OCR", "ORG", "IMPORT"]
+                      }
+                    },
+                    "required": ["experienceId", "source"]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "profileItemId": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*$"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": ["SELF", "INTERVIEW", "AI", "ORG", "IMPORT"]
+                      }
+                    },
+                    "required": ["profileItemId", "source"]
+                  }
+                ]
+              }
+            }
+          },
+          "required": ["documents", "sources"]
+        }
+      ]
+    },
+    "idempotent": false
+  },
+  "saveSelection": {
+    "method": "PATCH",
+    "path": "/v1/org/seniors/{seniorId}/selection",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "applicationStatus": {
+          "type": "string",
+          "enum": [
+            "NOT_APPLIED",
+            "RECEIVED",
+            "SCREENING",
+            "SELECTED",
+            "WAITLISTED",
+            "REJECTED"
+          ]
+        },
+        "eligibilityStatus": {
+          "type": "string",
+          "enum": ["UNCHECKED", "ELIGIBLE", "INELIGIBLE"]
+        }
+      },
+      "minProperties": 1
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seniorId"],
+      "properties": {
+        "seniorId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seniorId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "applicationStatus": {
+          "type": "string",
+          "enum": [
+            "NOT_APPLIED",
+            "RECEIVED",
+            "SCREENING",
+            "SELECTED",
+            "WAITLISTED",
+            "REJECTED"
+          ]
+        },
+        "eligibilityStatus": {
+          "type": "string",
+          "enum": ["UNCHECKED", "ELIGIBLE", "INELIGIBLE"]
+        }
+      },
+      "required": ["seniorId", "applicationStatus", "eligibilityStatus"]
+    },
+    "idempotent": false
+  },
+  "orgJobs": {
+    "method": "GET",
+    "path": "/v1/org/jobs",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "jobType": {
+          "enum": ["TYPE_1", "TYPE_2", "TYPE_3"],
+          "type": "string"
+        },
+        "hasVacancy": {
+          "type": "boolean"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 10
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "jobCategory": {
+                "type": "string",
+                "maxLength": 50,
+                "nullable": true
+              },
+              "jobType": {
+                "type": "string",
+                "enum": ["TYPE_1", "TYPE_2", "TYPE_3", null],
+                "nullable": true
+              },
+              "programType": {
+                "type": "string",
+                "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+              },
+              "regionId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "workDays": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+                }
+              },
+              "timeSlot": {
+                "type": "string",
+                "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+                "nullable": true
+              },
+              "status": {
+                "type": "string",
+                "enum": ["DRAFT", "OPEN", "CLOSED"]
+              },
+              "capacity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "occupiedCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "pending": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "confirmed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "remaining": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "jobCategory",
+              "jobType",
+              "programType",
+              "regionId",
+              "workDays",
+              "timeSlot",
+              "status",
+              "capacity",
+              "occupiedCount",
+              "pending",
+              "confirmed",
+              "remaining"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["items", "nextCursor"]
+    },
+    "idempotent": false
+  },
+  "orgJob": {
+    "method": "GET",
+    "path": "/v1/org/jobs/{jobId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobCategory": {
+          "type": "string",
+          "maxLength": 50,
+          "nullable": true
+        },
+        "jobType": {
+          "type": "string",
+          "enum": ["TYPE_1", "TYPE_2", "TYPE_3", null],
+          "nullable": true
+        },
+        "programType": {
+          "type": "string",
+          "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+        },
+        "regionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 10,
+          "nullable": true
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "nullable": true
+        },
+        "addressDetail": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "workDays": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+          }
+        },
+        "timeSlot": {
+          "type": "string",
+          "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+          "nullable": true
+        },
+        "workStartTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "workEndTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "monthlyHours": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "nullable": true
+        },
+        "scheduleNote": {
+          "type": "string",
+          "maxLength": 255,
+          "nullable": true
+        },
+        "payAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999999,
+          "nullable": true
+        },
+        "payType": {
+          "type": "string",
+          "enum": ["MONTHLY", "HOURLY"]
+        },
+        "payNote": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "supportNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "qualificationNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "occupiedCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "OPEN", "CLOSED"]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "profileItemId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "requirementLevel": {
+                "type": "string",
+                "enum": ["REQUIRED", "PREFERRED"]
+              },
+              "requiredLevel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": ["profileItemId", "requirementLevel", "requiredLevel"]
+          }
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining": {
+          "type": "integer"
+        },
+        "organizationId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "jobCategory",
+        "jobType",
+        "programType",
+        "description",
+        "regionId",
+        "postalCode",
+        "address",
+        "addressDetail",
+        "workDays",
+        "timeSlot",
+        "workStartTime",
+        "workEndTime",
+        "monthlyHours",
+        "scheduleNote",
+        "payAmount",
+        "payType",
+        "payNote",
+        "supportNote",
+        "qualificationNote",
+        "capacity",
+        "occupiedCount",
+        "status",
+        "requirements",
+        "id",
+        "pending",
+        "confirmed",
+        "remaining",
+        "organizationId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "idempotent": false
+  },
+  "createJob": {
+    "method": "POST",
+    "path": "/v1/org/jobs",
+    "role": "org",
+    "public": false,
+    "status": 201,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobCategory": {
+          "type": "string",
+          "maxLength": 50,
+          "nullable": true
+        },
+        "jobType": {
+          "type": "string",
+          "enum": ["TYPE_1", "TYPE_2", "TYPE_3"]
+        },
+        "programType": {
+          "type": "string",
+          "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+        },
+        "regionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 10,
+          "nullable": true
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "nullable": true
+        },
+        "addressDetail": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "workDays": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+          }
+        },
+        "timeSlot": {
+          "type": "string",
+          "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+          "nullable": true
+        },
+        "workStartTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "workEndTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "monthlyHours": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "nullable": true
+        },
+        "scheduleNote": {
+          "type": "string",
+          "maxLength": 255,
+          "nullable": true
+        },
+        "payAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999999,
+          "nullable": true
+        },
+        "payType": {
+          "type": "string",
+          "enum": ["MONTHLY", "HOURLY"]
+        },
+        "payNote": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "supportNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "qualificationNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "occupiedCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "profileItemId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "requirementLevel": {
+                "type": "string",
+                "enum": ["REQUIRED", "PREFERRED"]
+              },
+              "requiredLevel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": ["profileItemId", "requirementLevel", "requiredLevel"]
+          }
+        }
+      },
+      "required": [
+        "title",
+        "jobType",
+        "programType",
+        "regionId",
+        "workDays",
+        "capacity"
+      ]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "OPEN", "CLOSED"]
+        },
+        "remaining": {
+          "type": "integer"
+        }
+      },
+      "required": ["id", "status", "remaining"]
+    },
+    "idempotent": false
+  },
+  "saveJob": {
+    "method": "PATCH",
+    "path": "/v1/org/jobs/{jobId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobCategory": {
+          "type": "string",
+          "maxLength": 50,
+          "nullable": true
+        },
+        "jobType": {
+          "type": "string",
+          "enum": ["TYPE_1", "TYPE_2", "TYPE_3"]
+        },
+        "programType": {
+          "type": "string",
+          "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+        },
+        "regionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 10,
+          "nullable": true
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200,
+          "nullable": true
+        },
+        "addressDetail": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "workDays": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+          }
+        },
+        "timeSlot": {
+          "type": "string",
+          "enum": ["MORNING", "AFTERNOON", "EVENING", null],
+          "nullable": true
+        },
+        "workStartTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "workEndTime": {
+          "type": "string",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "nullable": true
+        },
+        "monthlyHours": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "nullable": true
+        },
+        "scheduleNote": {
+          "type": "string",
+          "maxLength": 255,
+          "nullable": true
+        },
+        "payAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999999,
+          "nullable": true
+        },
+        "payType": {
+          "type": "string",
+          "enum": ["MONTHLY", "HOURLY"]
+        },
+        "payNote": {
+          "type": "string",
+          "maxLength": 100,
+          "nullable": true
+        },
+        "supportNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "qualificationNote": {
+          "type": "string",
+          "maxLength": 500,
+          "nullable": true
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "occupiedCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "profileItemId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "requirementLevel": {
+                "type": "string",
+                "enum": ["REQUIRED", "PREFERRED"]
+              },
+              "requiredLevel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": ["profileItemId", "requirementLevel", "requiredLevel"]
+          }
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "OPEN", "CLOSED"]
+        },
+        "remaining": {
+          "type": "integer"
+        }
+      },
+      "required": ["id", "status", "remaining"]
+    },
+    "idempotent": false
+  },
+  "inquiries": {
+    "method": "GET",
+    "path": "/v1/org/inquiries",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["RECEIVED", "IN_PROGRESS", "COMPLETED", "CLOSED", "DONE"],
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 10
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "counts": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "received": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "inProgress": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "closed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "total",
+            "received",
+            "inProgress",
+            "completed",
+            "closed"
+          ],
+          "additionalProperties": false
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "companyName": {
+                "type": "string"
+              },
+              "seniorProfileId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$",
+                "nullable": true
+              },
+              "status": {
+                "type": "string",
+                "enum": ["RECEIVED", "IN_PROGRESS", "COMPLETED", "CLOSED"]
+              },
+              "readAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "companyName",
+              "seniorProfileId",
+              "status",
+              "readAt",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["counts", "items", "nextCursor"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "inquiry": {
+    "method": "GET",
+    "path": "/v1/org/inquiries/{inquiryId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inquiryId"],
+      "properties": {
+        "inquiryId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "companyName": {
+          "type": "string"
+        },
+        "seniorProfileId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RECEIVED", "IN_PROGRESS", "COMPLETED", "CLOSED"]
+        },
+        "readAt": {
+          "type": "string",
+          "format": "date-time",
+          "nullable": true
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "businessProfileId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "organizationId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "contactName": {
+          "type": "string"
+        },
+        "contactPhone": {
+          "type": "string"
+        },
+        "contactEmail": {
+          "type": "string",
+          "nullable": true
+        },
+        "supportRequested": {
+          "type": "boolean"
+        },
+        "content": {
+          "type": "string"
+        },
+        "readBy": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "memo": {
+          "type": "string",
+          "nullable": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "companyName",
+        "seniorProfileId",
+        "status",
+        "readAt",
+        "createdAt",
+        "businessProfileId",
+        "organizationId",
+        "contactName",
+        "contactPhone",
+        "contactEmail",
+        "supportRequested",
+        "content",
+        "readBy",
+        "memo",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "saveInquiryMemo": {
+    "method": "PATCH",
+    "path": "/v1/org/inquiries/{inquiryId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "properties": {
+        "memo": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["memo"],
+      "additionalProperties": false
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inquiryId"],
+      "properties": {
+        "inquiryId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "memo": {
+          "type": "string",
+          "nullable": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "memo", "updatedAt"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  },
+  "readInquiry": {
+    "method": "PUT",
+    "path": "/v1/org/inquiries/{inquiryId}/read",
+    "role": "org",
+    "public": false,
+    "status": 204,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inquiryId"],
+      "properties": {
+        "inquiryId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": null,
+    "idempotent": false
+  },
+  "transitionInquiry": {
+    "method": "POST",
+    "path": "/v1/org/inquiries/{inquiryId}/transitions",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["IN_PROGRESS", "COMPLETED", "CLOSED"]
+        }
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inquiryId"],
+      "properties": {
+        "inquiryId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RECEIVED", "IN_PROGRESS", "COMPLETED", "CLOSED"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "status", "updatedAt"],
+      "additionalProperties": false
+    },
+    "idempotent": false
+  }
+}

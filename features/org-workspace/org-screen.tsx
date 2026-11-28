@@ -2,11 +2,20 @@
 
 import { Suspense, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useDesktopApi } from "../service-api/desktop-context";
+import { ApiDesktop } from "../service-api/desktop";
 import { createAgencyWorkspace } from "./workspace-engine.mjs";
 
 type Workspace = ReturnType<typeof createAgencyWorkspace>;
 
-function OrgScreenContent({
+function OrgScreenContent(props: { audience?: "org" | "business" }) {
+  return useDesktopApi().api ? (
+    <ApiDesktop />
+  ) : (
+    <DemoOrgScreenContent {...props} />
+  );
+}
+function DemoOrgScreenContent({
   audience = "org",
 }: {
   audience?: "org" | "business";

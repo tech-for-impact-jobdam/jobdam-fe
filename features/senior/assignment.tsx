@@ -1,11 +1,20 @@
 "use client";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiAssignment } from "../service-api/senior";
 import Link from "next/link";
 import { useState, useRef } from "react";
 import { useSenior } from "./store";
 import { canAccept } from "./completion";
 import { seniorJobs } from "./jobs-data";
 import s from "./senior.module.css";
-export function Assignment({ embedded = false }: { embedded?: boolean }) {
+export function Assignment(props: { embedded?: boolean }) {
+  return useSeniorAuth().mode === "api" ? (
+    <ApiAssignment />
+  ) : (
+    <DemoAssignment {...props} />
+  );
+}
+function DemoAssignment({ embedded = false }: { embedded?: boolean }) {
   const store = useSenior(),
     [checked, setChecked] = useState(false),
     [reason, setReason] = useState(""),

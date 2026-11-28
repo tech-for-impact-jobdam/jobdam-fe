@@ -118,6 +118,7 @@ function timestamp(value: unknown): value is string {
 export function createSeniorAuth(
   cookies: AuthCookies,
   request: typeof beFetch = beFetch,
+  role: "SENIOR" | "ORG_STAFF" | "BUSINESS" = "SENIOR",
 ) {
   function clearSignup() {
     cookies.set(SIGNUP_COOKIE, "", { ...cookieOptions, maxAge: 0 });
@@ -149,16 +150,29 @@ export function createSeniorAuth(
   }
   return {
     async send(input: unknown): Promise<AuthResult<Challenge>> {
-      const { phone } = object(input);
+      const { phone, authType } = object(input);
       if (
         typeof phone !== "string" ||
-        !validSeniorPhone(phone, allowsTestPhones())
+        !(role === "SENIOR"
+          ? validSeniorPhone(phone, allowsTestPhones())
+          : /^010\d{8}$/.test(phone) ||
+            (allowsTestPhones() &&
+              new RegExp(
+                role === "ORG_STAFF"
+                  ? "^00000002[01]0[0-9]$"
+                  : "^00000003[01]0[0-9]$",
+              ).test(phone)))
       )
         return fail("VALIDATION_FAILED", "휴대전화 번호를 확인해 주세요.");
+      if (role !== "SENIOR" && !["LOGIN", "SIGNUP"].includes(String(authType)))
+        return fail(
+          "VALIDATION_FAILED",
+          "로그인 또는 가입 화면에서 다시 요청해 주세요.",
+        );
       try {
         const data = await post(
           "/v1/auth/otp-challenges",
-          { phone, role: "SENIOR" },
+          { phone, role, ...(role !== "SENIOR" ? { authType } : {}) },
           201,
         );
         if (
@@ -228,11 +242,12 @@ export function createSeniorAuth(
     },
     async register(input: unknown): Promise<AuthResult<null>> {
       const data = object(input),
-        consents = object(data.consents);
+        consents = object(data.consents),
+        registrationName = role === "SENIOR" ? data.name : data.contactName;
       if (
-        typeof data.name !== "string" ||
-        !data.name.trim() ||
-        data.name.trim().length > 50 ||
+        typeof registrationName !== "string" ||
+        !registrationName.trim() ||
+        registrationName.trim().length > 50 ||
         consents.terms !== true ||
         consents.privacy !== true
       )
@@ -245,6 +260,27 @@ export function createSeniorAuth(
         !/^[a-zA-Z0-9-]{16,100}$/.test(data.idempotencyKey)
       )
         return fail("VALIDATION_FAILED", "가입 요청을 다시 시도해 주세요.");
+      if (role !== "SENIOR") {
+        const businessName =
+          role === "ORG_STAFF" ? data.organizationName : data.companyName;
+        if (
+          typeof data.contactName !== "string" ||
+          !data.contactName.trim() ||
+          data.contactName.trim().length > 50 ||
+          typeof businessName !== "string" ||
+          !businessName.trim() ||
+          businessName.trim().length > 100 ||
+          (data.email != null &&
+            data.email !== "" &&
+            (typeof data.email !== "string" ||
+              data.email.length > 100 ||
+              !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)))
+        )
+          return fail(
+            "VALIDATION_FAILED",
+            "소속 이름·담당자·이메일을 확인해 주세요.",
+          );
+      }
       const signupToken = cookies.get(SIGNUP_COOKIE)?.value;
       if (!token(signupToken))
         return fail(
@@ -253,10 +289,31 @@ export function createSeniorAuth(
         );
       try {
         const result = await post(
-          "/v1/seniors/auth/registrations",
+          role === "SENIOR"
+            ? "/v1/seniors/auth/registrations"
+            : role === "ORG_STAFF"
+              ? "/v1/org/auth/registrations"
+              : "/v1/business/auth/registrations",
           {
-            name: data.name.trim(),
-            consents: { terms: true, privacy: true },
+            ...(role === "SENIOR"
+              ? { name: registrationName.trim() }
+              : {
+                  contactName: String(data.contactName).trim(),
+                  [role === "ORG_STAFF" ? "organizationName" : "companyName"]:
+                    String(
+                      role === "ORG_STAFF"
+                        ? data.organizationName
+                        : data.companyName,
+                    ).trim(),
+                  ...(data.email ? { email: data.email } : {}),
+                }),
+            consents: {
+              terms: true,
+              privacy: true,
+              ...(role !== "SENIOR"
+                ? { marketing: consents.marketing === true }
+                : {}),
+            },
           },
           201,
           data.idempotencyKey,

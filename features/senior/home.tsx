@@ -1,4 +1,6 @@
 "use client";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiHome } from "../service-api/senior";
 import Link from "next/link";
 import { useSenior } from "./store";
 import { remainingQuestions } from "./questions";
@@ -7,6 +9,9 @@ import { Assignment } from "./assignment";
 import { seniorJobs } from "./jobs-data";
 import s from "./senior.module.css";
 export function Home() {
+  return useSeniorAuth().mode === "api" ? <ApiHome /> : <DemoHome />;
+}
+function DemoHome() {
   const store = useSenior();
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
   if (store.error)
