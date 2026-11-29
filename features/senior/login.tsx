@@ -1,139 +1,234 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
-import { useSenior, emptyData, type SeniorData } from "./store";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useSeniorAuth } from "../auth/senior-context";
+import {
+  registerSenior,
+  resetSeniorSignup,
+  sendSeniorOtp,
+  verifySeniorOtp,
+} from "../auth/senior-actions";
+import {
+  validSeniorPhone,
+  challengeRemaining,
+  type AuthResult,
+  type Challenge,
+} from "../auth/contracts";
+import { DemoLogin } from "./demo-login";
+import { emptyData, useSenior } from "./store";
+import { PrivacyConsent, ServiceTerms } from "./policies";
 import s from "./senior.module.css";
-import { ServiceTerms, PrivacyConsent } from "./policies";
-import { otpRemaining } from "./otp";
 export function Login() {
-  const store = useSenior(),
+  return useSeniorAuth().mode === "api" ? <ApiLogin /> : <DemoLogin />;
+}
+function ApiLogin() {
+  const auth = useSeniorAuth(),
+    store = useSenior(),
     router = useRouter();
   const [phone, setPhone] = useState(""),
-    [name, setName] = useState("");
-  const [termsConsent, setTermsConsent] = useState(false),
-    [privacyConsent, setPrivacyConsent] = useState(false);
-  const [sent, setSent] = useState(false),
     [code, setCode] = useState(""),
-    [error, setError] = useState("");
-  const [tries, setTries] = useState(0),
-    [issuedAt, setIssuedAt] = useState(0),
+    [name, setName] = useState("");
+  const [terms, setTerms] = useState(false),
+    [privacy, setPrivacy] = useState(false);
+  const [registration, setRegistration] = useState(auth.registrationPending);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [resendAt, setResendAt] = useState(0),
     [now, setNow] = useState(0);
-  const [registration, setRegistration] = useState<SeniorData | null>(null);
-  const remaining = otpRemaining(issuedAt, now);
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [tries, setTries] = useState(0);
+  const [pending, startTransition] = useTransition();
+  const busy = useRef(false);
+  const submission = useRef<{ payload: string; key: string } | null>(null);
+  const remaining = challenge
+    ? challengeRemaining(challenge, now)
+    : { valid: 0, resend: Math.max(0, Math.ceil((resendAt - now) / 1000)) };
   useEffect(() => {
-    if (!sent) return;
+    if (!challenge && !resendAt) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [sent]);
-  function reset() {
-    setRegistration(null);
-    setSent(false);
-    setCode("");
-    setName("");
-    setTermsConsent(false);
-    setPrivacyConsent(false);
+  }, [challenge, resendAt]);
+  function perform(work: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
+    setNotice("");
+    startTransition(async () => {
+      try {
+        await work();
+      } catch {
+        setError("요청 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      } finally {
+        busy.current = false;
+      }
+    });
+  }
+  function showFailure<T>(result: AuthResult<T>) {
+    if (result.ok) return false;
+    setError(result.error.message);
+    if (result.error.resendAvailableAt) {
+      const at = Date.parse(result.error.resendAvailableAt);
+      setNow(Date.now());
+      setResendAt(at);
+      if (challenge)
+        setChallenge({
+          ...challenge,
+          resendAvailableAt: result.error.resendAvailableAt,
+        });
+    }
+    return true;
+  }
+  function enter(registered = false) {
+    const at = new Date().toISOString();
+    // This cache is isolated from demo accounts. It is not proof of login and
+    // will be replaced with server profile data when that API is available.
+    store.save({
+      ...emptyData,
+      phone,
+      answers: { phone, ...(registered ? { name: name.trim() } : {}) },
+      signedIn: true,
+      interviewSaved: false,
+      ...(registered
+        ? {
+            termsAt: at,
+            privacyAt: at,
+            consentHistory: [
+              { subject: "필수 이용약관", value: "동의", at },
+              { subject: "필수 개인정보 이용", value: "동의", at },
+            ],
+          }
+        : {}),
+    });
+    router.replace(registered ? "/senior/interview" : "/senior/home");
+    router.refresh();
   }
   function send() {
-    if (!/^01[016789]\d{7,8}$/.test(phone)) {
+    if (!validSeniorPhone(phone, auth.allowTestPhones)) {
       setError("휴대전화 번호를 확인해 주세요.");
       return;
     }
-    const current = Date.now();
-    if (issuedAt && otpRemaining(issuedAt, current).resend > 0) {
-      setError("resend");
+    const nextAt = challenge
+      ? Date.parse(challenge.resendAvailableAt)
+      : resendAt;
+    if (Date.now() < nextAt) {
+      setError("잠시 후 인증번호를 다시 받을 수 있어요.");
       return;
     }
-    setSent(true);
-    setTries(0);
-    setIssuedAt(current);
-    setNow(current);
-    setCode("");
-    setError("");
-  }
-  function enter(next: SeniorData) {
-    if (!store.save({ ...next, signedIn: true })) {
-      setError("저장하지 못했어요. 다시 시도해 주세요.");
-      return;
-    }
-    router.push(next.interviewSaved ? "/senior/home" : "/senior/interview");
+    perform(async () => {
+      const result = await sendSeniorOtp({ phone });
+      if (showFailure(result) || !result.ok) return;
+      setChallenge(result.data);
+      setResendAt(Date.parse(result.data.resendAvailableAt));
+      setNow(Date.now());
+      setCode("");
+      setTries(0);
+      submission.current = null;
+      setNotice(
+        auth.allowTestPhones && phone.startsWith("000")
+          ? "테스트 인증 요청을 만들었어요. 팀 안내의 인증번호를 입력해 주세요."
+          : "인증번호 발송을 요청했어요. 도착한 문자를 확인해 주세요.",
+      );
+    });
   }
   function verify() {
-    if (!sent || otpRemaining(issuedAt, Date.now()).valid <= 0) {
+    if (!challenge || Date.now() >= Date.parse(challenge.expiresAt)) {
       setError("인증 시간이 지났어요. 인증번호를 다시 받아주세요.");
       return;
     }
-    if (tries >= 5) {
-      setError("5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.");
+    if (!/^\d{6}$/.test(code)) {
+      setError("인증번호 6자리를 입력해 주세요.");
       return;
     }
-    if (code !== "123456") {
-      const count = tries + 1;
-      setTries(count);
-      if (count >= 5) {
-        setSent(false);
-        setIssuedAt(0);
+    perform(async () => {
+      const result = await verifySeniorOtp({
+        phoneVerificationId: challenge.phoneVerificationId,
+        code,
+      });
+      if (!result.ok) {
+        showFailure(result);
+        if (result.error.code === "OTP_INVALID") {
+          const count = tries + 1;
+          setTries(count);
+          setError("인증번호가 맞지 않아요. (" + count + "/5회)");
+        }
+        if (
+          ["OTP_INVALIDATED", "VERIFICATION_EXPIRED"].includes(
+            result.error.code,
+          )
+        ) {
+          setChallenge(null);
+          setCode("");
+          if (result.error.code === "OTP_INVALIDATED" && tries >= 4)
+            setError(
+              "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요.",
+            );
+        }
+        return;
       }
-      setError(
-        count >= 5
-          ? "5회 실패하여 인증번호가 무효화되었습니다. 다시 받아주세요."
-          : `인증번호가 맞지 않아요. (${count}/5회)`,
-      );
-      return;
-    }
-    if (store.error) {
-      setError(store.error);
-      return;
-    }
-    try {
-      const accounts = JSON.parse(
-        localStorage.getItem("jobdam:demo:senior-accounts:v1") ?? "{}",
-      );
-      if (store.data.phone) accounts[store.data.phone] = store.data;
-      const next: SeniorData =
-        store.data.phone === phone
-          ? store.data
-          : (accounts[phone] ?? { ...emptyData, phone, answers: { phone } });
-      localStorage.setItem(
-        "jobdam:demo:senior-accounts:v1",
-        JSON.stringify(accounts),
-      );
-      setError("");
-      setSent(false);
-      if (next.termsAt && (next.privacyAt || next.termsAt)) enter(next);
+      if (result.data.result === "SIGNED_IN") enter();
       else {
-        setRegistration(next);
-        setName(String(next.answers.name || ""));
+        setRegistration(true);
+        setChallenge(null);
+        setCode("");
+        submission.current = null;
       }
-    } catch {
-      setError("로그인 정보를 저장하지 못했어요.");
-    }
+    });
   }
   function register() {
-    if (!registration || registration.phone !== phone) {
-      setError("휴대전화 인증을 먼저 완료해 주세요.");
-      return;
-    }
     if (!name.trim()) {
       setError("이름을 입력해 주세요.");
       return;
     }
-    if (!termsConsent || !privacyConsent) {
+    if (!terms || !privacy) {
       setError("이용약관과 개인정보 이용에 모두 동의해 주세요.");
       return;
     }
-    const at = new Date().toISOString();
-    enter({
-      ...registration,
-      answers: { ...registration.answers, name: name.trim(), phone },
-      termsAt: at,
-      privacyAt: at,
-      consentVersion: "local-draft-2026-11-16",
-      consentHistory: [
-        ...(registration.consentHistory ?? []),
-        { subject: "필수 이용약관", value: "동의", at },
-        { subject: "필수 개인정보 이용", value: "동의", at },
-      ],
+    perform(async () => {
+      const payload = { name: name.trim(), consents: { terms, privacy } };
+      const signature = JSON.stringify(payload);
+      if (submission.current?.payload !== signature)
+        submission.current = { payload: signature, key: crypto.randomUUID() };
+      const result = await registerSenior({
+        ...payload,
+        idempotencyKey: submission.current.key,
+      });
+      if (!result.ok) {
+        if (result.error.code === "DEV_SIGNUP_PREVIEW") {
+          setNotice(result.error.message);
+          return;
+        }
+        showFailure(result);
+        if (result.error.code === "IDEMPOTENCY_KEY_CONFLICT")
+          submission.current = null;
+        if (
+          [
+            "SIGNUP_VERIFICATION_INVALIDATED",
+            "VERIFICATION_EXPIRED",
+            "ROLE_CONFLICT",
+            "ACCOUNT_ALREADY_EXISTS",
+          ].includes(result.error.code)
+        ) {
+          setRegistration(false);
+          setChallenge(null);
+          setCode("");
+          setTerms(false);
+          setPrivacy(false);
+        }
+        return;
+      }
+      enter(true);
+    });
+  }
+  function restart() {
+    perform(async () => {
+      await resetSeniorSignup();
+      setRegistration(false);
+      setChallenge(null);
+      setCode("");
+      setName("");
+      setTerms(false);
+      setPrivacy(false);
+      submission.current = null;
     });
   }
   return (
@@ -145,20 +240,27 @@ export function Login() {
           : "휴대전화 번호를 입력해 주세요."}
       </p>
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
+        aria-busy={pending}
+        onSubmit={(event) => {
+          event.preventDefault();
           if (registration) register();
-          else if (sent) verify();
+          else if (challenge) verify();
           else send();
         }}
       >
         {registration ? (
           <>
-            <p>인증한 휴대전화 {phone}</p>
+            <p>
+              {phone
+                ? "인증한 휴대전화 " + phone
+                : "휴대전화 인증을 완료했어요."}
+            </p>
             <label className={s.field}>
               이름 (필수)
               <input
                 autoComplete="name"
+                maxLength={50}
+                disabled={pending}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -166,16 +268,18 @@ export function Login() {
             <label className={s.check}>
               <input
                 type="checkbox"
-                checked={termsConsent}
-                onChange={(e) => setTermsConsent(e.target.checked)}
+                disabled={pending}
+                checked={terms}
+                onChange={(e) => setTerms(e.target.checked)}
               />
               <span>[필수] 이용약관에 동의합니다</span>
             </label>
             <label className={s.check}>
               <input
                 type="checkbox"
-                checked={privacyConsent}
-                onChange={(e) => setPrivacyConsent(e.target.checked)}
+                disabled={pending}
+                checked={privacy}
+                onChange={(e) => setPrivacy(e.target.checked)}
               />
               <span>[필수] 개인정보 이용에 동의합니다</span>
             </label>
@@ -187,11 +291,14 @@ export function Login() {
               <summary>개인정보 수집·이용 내용 보기</summary>
               <PrivacyConsent />
             </details>
-            <button className={s.button}>동의하고 시작하기</button>
+            <button className={s.button} disabled={pending}>
+              {pending ? "처리 중이에요…" : "동의하고 시작하기"}
+            </button>
             <button
               type="button"
-              className={`${s.textButton} ${s.exit}`}
-              onClick={reset}
+              className={s.textButton}
+              disabled={pending}
+              onClick={restart}
             >
               다른 번호로 인증하기
             </button>
@@ -204,46 +311,61 @@ export function Login() {
                 type="tel"
                 autoComplete="tel"
                 inputMode="numeric"
-                value={phone}
                 placeholder="01012345678"
+                disabled={pending}
+                value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value.replace(/\D/g, ""));
-                  reset();
-                  setIssuedAt(0);
+                  setChallenge(null);
+                  setCode("");
+                  setError("");
+                  setNotice("");
+                  setTries(0);
                 }}
               />
             </label>
             <button
               type="button"
-              className={sent ? s.secondary : s.button}
-              disabled={!store.ready}
+              className={challenge ? s.secondary : s.button}
+              disabled={pending || remaining.resend > 0}
               onClick={send}
             >
-              {sent ? "인증번호 다시 받기" : "인증번호 받기"}
+              {challenge ? "인증번호 다시 받기" : "인증번호 받기"}
+              {remaining.resend > 0 ? " (" + remaining.resend + "초 후)" : ""}
             </button>
-            {sent && (
+            {challenge && (
               <>
                 <p>문자로 받은 인증번호 6자리를 입력해 주세요.</p>
                 <label className={s.field}>
                   인증번호 6자리
                   <input
                     inputMode="numeric"
-                    maxLength={6}
                     autoComplete="one-time-code"
+                    maxLength={6}
+                    disabled={pending}
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                   />
                 </label>
-                <button className={s.button}>인증번호 확인</button>
+                <button
+                  className={s.button}
+                  disabled={pending || remaining.valid === 0}
+                >
+                  {pending ? "확인 중이에요…" : "인증번호 확인"}
+                </button>
               </>
             )}
           </>
         )}
+        {pending && <p role="status">요청을 처리하고 있어요.</p>}
+        {notice && (
+          <p role="status" className={s.notice}>
+            {notice}
+          </p>
+        )}
         {error && (
           <p role="alert" className={s.error}>
-            {error === "resend"
-              ? `${remaining.resend}초 후 인증번호를 다시 받을 수 있어요.`
-              : error}
+            {error}
           </p>
         )}
       </form>

@@ -93,3 +93,7 @@ pnpm build        # 배포용 빌드
 
 GitHub Actions의 `Deploy FE to dev`에서 배포할 브랜치를 선택해 수동 실행합니다.
 푸시만으로 배포되지는 않습니다. 개발 서버는 공유 환경이므로 배포 전에 팀과 일정을 조율합니다.
+
+### 시니어 실제 인증 API 준비
+
+기존 화면 시연과 별도로 시니어 인증·가입 API 연결을 준비했습니다. `.env.local`의 `SENIOR_AUTH_MODE=api`로 켜며, 서버 미배포 시 성공시키지 않고 오류를 표시합니다. [단계별 연결 안내와 남은 확인 사항](docs/senior-auth-api.md)을 참고하세요.

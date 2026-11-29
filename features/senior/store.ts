@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useSeniorAuth } from "../auth/senior-context";
 import {
   profileQuestions,
   experienceQuestions,
@@ -77,8 +78,7 @@ export const emptyData: SeniorData = {
   proposal: null,
   history: [],
 };
-const key = "jobdam:demo:senior-webapp:v1",
-  event = "jobdam:senior-changed";
+const event = "jobdam:senior-changed";
 const subscribe = (cb: () => void) => {
   window.addEventListener("storage", cb);
   window.addEventListener(event, cb);
@@ -94,7 +94,7 @@ function organizationSnapshot() {
     return "";
   }
 }
-function snapshot() {
+function snapshot(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
   } catch {
@@ -130,10 +130,15 @@ function parse(raw: string): SeniorData {
   };
 }
 export function useSenior() {
-  const raw = useSyncExternalStore(subscribe, snapshot, () => "");
+  const api = useSeniorAuth().mode === "api";
+  const key = api
+    ? "jobdam:api:senior-webapp:v1"
+    : "jobdam:demo:senior-webapp:v1";
+  const getSnapshot = useCallback(() => snapshot(key), [key]);
+  const raw = useSyncExternalStore(subscribe, getSnapshot, () => "");
   const organizationRaw = useSyncExternalStore(
     subscribe,
-    organizationSnapshot,
+    useCallback(() => (api ? "" : organizationSnapshot()), [api]),
     () => "",
   );
   const organizationState = useMemo(() => {
@@ -165,7 +170,7 @@ export function useSenior() {
     ready,
     save(change: Partial<SeniorData>) {
       try {
-        const data = parse(snapshot());
+        const data = parse(snapshot(key));
         const next = { ...data, ...change };
         const labels = Object.fromEntries(
           [...profileQuestions, ...experienceQuestions].map((q) => [

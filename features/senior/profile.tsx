@@ -1,5 +1,8 @@
 "use client";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiProfile } from "../service-api/senior";
 import Link from "next/link";
+import { SeniorLogout } from "../auth/senior-logout";
 import { useState, useRef } from "react";
 import { useSenior } from "./store";
 import { completion } from "./completion";
@@ -16,11 +19,14 @@ import {
   type Answer,
 } from "./questions";
 import s from "./senior.module.css";
-export function Profile({
-  initialEditing = false,
-}: {
-  initialEditing?: boolean;
-}) {
+export function Profile(props: { initialEditing?: boolean }) {
+  return useSeniorAuth().mode === "api" ? (
+    <ApiProfile />
+  ) : (
+    <DemoProfile {...props} />
+  );
+}
+function DemoProfile({ initialEditing = false }: { initialEditing?: boolean }) {
   const store = useSenior();
   const [editing, setEditing] = useState(initialEditing),
     [tab, setTab] = useState(0),
@@ -397,6 +403,7 @@ export function Profile({
           </section>
         </>
       )}
+      {!editing && <SeniorLogout />}
       {message && (
         <p role="status" className={s.notice}>
           {message}
