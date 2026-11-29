@@ -6,7 +6,7 @@
   background: #f5f7f3;
   color: #283b32;
   font-family: Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  font-size: 19px;
+  font-size: 1.25rem;
   line-height: 1.7;
 }
 .header {
@@ -28,7 +28,7 @@
   letter-spacing: -1px;
 }
 .header span {
-  font-size: 16px;
+  font-size: 1.125rem;
   color: #58665e;
 }
 .contentViewport {
@@ -75,7 +75,7 @@
 .eyebrow,
 .muted {
   color: #56685e;
-  font-size: 16px;
+  font-size: 1.125rem;
 }
 .eyebrow {
   font-weight: 700;
@@ -92,7 +92,7 @@
   padding: 14px 16px;
   border-radius: 7px;
   font-weight: 700;
-  font-size: 19px;
+  font-size: 1.25rem;
   line-height: 1.5;
   cursor: pointer;
   text-align: center;
@@ -199,7 +199,7 @@
 .progress {
   display: flex;
   justify-content: space-between;
-  font-size: 16px;
+  font-size: 1.125rem;
 }
 .main progress {
   display: block;
@@ -222,7 +222,7 @@
 }
 .main dt {
   color: #637267;
-  font-size: 16px;
+  font-size: 1.125rem;
 }
 .main dd {
   margin: 3px 0 18px;
@@ -234,7 +234,7 @@
   padding: 3px 10px;
   border: 1px solid #c8d8cd;
   border-radius: 4px;
-  font-size: 15px;
+  font-size: 1.125rem;
   background: #fff;
   color: #31594a;
 }
@@ -243,13 +243,13 @@
   background: #fff0ed;
   border-radius: 7px;
   padding: 12px;
-  font-size: 17px;
+  font-size: 1.125rem;
 }
 .notice {
   background: #eaf1ec;
   padding: 14px;
   border-radius: 7px;
-  font-size: 17px;
+  font-size: 1.125rem;
 }
 .dialog {
   position: fixed;
@@ -264,7 +264,7 @@
   border-radius: 14px;
   background: #fff;
   color: #283b32;
-  font-size: 19px;
+  font-size: 1.25rem;
 }
 .dialog::backdrop {
   background: #15281d88;
@@ -294,7 +294,7 @@
   padding: 12px 8px;
   border: 1px solid #a7b8ac;
   border-radius: 6px;
-  font-size: 16px;
+  font-size: 1.125rem;
   background: #fff;
   cursor: pointer;
 }
@@ -331,7 +331,7 @@
   color: #31594a;
 }
 .main small {
-  font-size: 15px;
+  font-size: 1.125rem;
 }
 .main :global(.job-phone-header) {
   display: none;
@@ -382,7 +382,7 @@
   font-weight: 750;
 }
 .requiredMark {
-  font-size: 15px;
+  font-size: 1.125rem;
   font-weight: 400;
   color: #637267;
 }
@@ -416,10 +416,10 @@
   font-weight: 750;
 }
 .policy {
-  font-size: 17px;
+  font-size: 1.125rem;
 }
 .policy h2 {
-  font-size: 19px;
+  font-size: 1.25rem;
   margin-top: 24px;
 }
 
@@ -431,6 +431,37 @@
 }
 .voicePanel > strong {
   color: #31594a;
+}
+.voicePanel > p {
+  margin: 12px 0 4px;
+}
+.voicePanel .listening {
+  box-shadow:
+    0 0 0 16px #31594a20,
+    0 0 0 30px #31594a0c;
+}
+.clearSelection {
+  display: block;
+  margin: 12px 0 0 auto;
+}
+.answerText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dialogClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #31594a;
+  font-size: 30px;
+  cursor: pointer;
+}
+.dialog h2 {
+  padding-right: 28px;
 }
 .compactOptions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -464,17 +495,17 @@
 }
 
 .warning {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  color: #9a412b;
-  background: #fff0e8;
-  border: 1px solid #e4b6a2;
-  border-radius: 9px;
-  padding: 14px 16px;
-  font-size: 18px;
-  font-weight: 750;
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  font-weight: 650;
+  color: #79511b;
+  background: #fff0d7;
 }
+
 .main progress {
   border: 0;
   border-radius: 999px;
@@ -510,7 +541,7 @@
 }
 .main .jobFacts dt,
 .main .jobRequirements dt {
-  font-size: 19px;
+  font-size: 1.25rem;
   color: inherit;
 }
 .main .jobFacts dd {
@@ -518,7 +549,23 @@
   margin: 0;
 }
 .main .jobRequirements dd {
-  margin: 10px 0 18px;
+  margin: 0;
+  white-space: nowrap;
+  text-align: right;
+}
+.jobRequirements > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+.consentRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
 }
 .jobRequirements > div + div {
   border-top: 1px solid #e0e6e1;
@@ -550,4 +597,187 @@
   text-align: center;
   width: 100%;
   font-weight: 700;
+}
+
+.main .proposalIntro {
+  font-size: 20px;
+}
+.pendingBadge {
+  background: #fff5e4;
+  border-color: #e6d1a9;
+  color: #805d20;
+  font-weight: 700;
+}
+.proposalDetails {
+  margin: 20px 0;
+  border-top: 1px solid #d6dfd8;
+}
+.proposalDetails > summary {
+  color: #31594a;
+  font-weight: 700;
+}
+
+.main .profileSummary {
+  margin: 0;
+}
+.profileSummary > div {
+  padding: 14px 0;
+  border-bottom: 1px solid #d6dfd8;
+}
+.profileSummary > div:first-child {
+  padding-top: 0;
+}
+.profileSummary > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.main .profileSummary dt {
+  margin-bottom: 4px;
+}
+.main .profileSummary dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.main .deadline {
+  background: #fff5e4;
+  border-color: #d8b36a;
+  color: #76511d;
+  padding: 20px;
+  margin-top: 24px;
+}
+.main .deadline h2 {
+  font-size: 1.25rem;
+  color: #76511d;
+  margin-bottom: 12px;
+}
+.main .deadline p {
+  margin: 0;
+  line-height: 1.65;
+}
+.main .deadline .deadlineDate {
+  margin-top: 12px;
+  font-size: 1.125rem;
+}
+.main .deadline .declineWarning {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #e5c78f;
+  font-weight: 650;
+}
+.publicConsentDialog {
+  padding-top: 48px;
+}
+.publicConsentDialog h2 {
+  font-size: 24px;
+  line-height: 1.5;
+}
+.publicConsentDialog p {
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.settingsDivider {
+  border: 0;
+  border-top: 1px solid #d5dcd6;
+  margin: 28px 0 20px;
+}
+.main .card > details:first-child {
+  border-top: 0;
+}
+.voiceSurface {
+  padding: 20px 16px;
+  margin: 20px 0;
+  border: 2px solid #d5dcd6;
+  border-radius: 16px;
+  background: #fff;
+  gap: 0;
+  width: 100%;
+}
+.voiceListening {
+  border-color: #31594a;
+  background: #eef3ef;
+}
+.voiceSurface > p {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 24px;
+}
+.voiceControl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: #31594a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.voiceControl .microphone {
+  width: 104px;
+  height: 104px;
+  margin: 0;
+  box-shadow: 0 0 0 8px #eef3ef;
+}
+.voiceControl svg {
+  width: 48px;
+  height: 48px;
+}
+.voiceStop {
+  width: 30px;
+  height: 30px;
+  background: currentColor;
+  border-radius: 6px;
+}
+.voiceWave {
+  height: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin: 24px 0 8px;
+}
+.voiceWave i {
+  width: 6px;
+  height: 26px;
+  border-radius: 3px;
+  background: #31594a;
+  animation: voicePulse 1s ease-in-out infinite alternate;
+}
+@keyframes voicePulse {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voiceWave i {
+    animation: none;
+  }
+}
+
+/* Keep the shared job controls at the senior wireframe's text scale. */
+.shell {
+  line-height: 1.65;
+}
+.main h1,
+.main h2 {
+  font-size: 1.5rem;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.main h3,
+.main button,
+.main input,
+.main select,
+.main textarea {
+  font-size: 1.25rem;
 }

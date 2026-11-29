@@ -911,14 +911,11 @@
 .org-workspace .inquiry-summary.compact {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.org-workspace .inquiry-summary.compact .inquiry-stat:first-child {
-  grid-column: 1/-1;
+.org-workspace .inquiry-summary.compact .inquiry-stat {
+  aspect-ratio: 1;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-}
-.org-workspace .inquiry-summary.compact .inquiry-stat:first-child strong {
-  margin: 0;
 }
 .org-workspace .inquiry-detail-heading {
   display: flex;
@@ -948,7 +945,7 @@
   .org-workspace .inquiry-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .org-workspace .inquiry-summary .inquiry-stat:first-child {
+  .org-workspace .inquiry-summary:not(.compact) .inquiry-stat:first-child {
     grid-column: 1/-1;
   }
   .org-workspace .inquiry-stat {
@@ -1525,4 +1522,50 @@
   .job-pool-filters {
     grid-template-columns: 1fr;
   }
+}
+
+.match-outcomes-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.match-outcomes-label {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.match-outcomes .match-candidates {
+  margin: 20px 0 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Inquiry contacts come from the signed-in account. */
+.inquiry-account-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+  margin: 0;
+}
+
+.inquiry-account-details div {
+  min-width: 0;
+}
+
+.inquiry-account-details dt {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.inquiry-account-details dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inquiry-account-details {
+  grid-template-columns: 1fr;
 }

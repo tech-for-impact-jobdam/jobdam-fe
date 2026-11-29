@@ -46,7 +46,7 @@ export function JobList({ items = seniorJobs }: { items?: Job[] }) {
               </h2>
               <p>{job.summary}</p>
               <p>
-                {job.region} · {job.schedule}
+                {job.region} · {job.schedule.replace(/\s+\d.*$/, "")}
               </p>
               <div className={styles.actions}>
                 <Link

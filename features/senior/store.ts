@@ -7,9 +7,10 @@ import {
 } from "./questions";
 import { recordSeniorChanges } from "../org-workspace/profile-history.mjs";
 export type HomeState =
-  "incomplete" | "ready" | "screening" | "pending" | "confirmed";
+  "incomplete" | "ready" | "screening" | "pending" | "confirmed" | "unassigned";
 export type SeniorData = {
   signedIn?: boolean;
+  profileRegistrationDeadline?: string;
   publicShared?: boolean;
   profileHistory?: {
     id: string;
@@ -56,6 +57,8 @@ export type SeniorData = {
     status: "PENDING" | "ACCEPTED" | "REJECTED";
     reason: string | null;
     respondedAt: string | null;
+    responseDeadline?: string;
+    note?: string;
   } | null;
   history: { action: string; reason: string | null; at: string }[];
 };
@@ -109,9 +112,14 @@ function parse(raw: string): SeniorData {
     Array.isArray(data.answers) ||
     !Array.isArray(data.experiences) ||
     !Array.isArray(data.history) ||
-    !["incomplete", "ready", "screening", "pending", "confirmed"].includes(
-      data.homeState,
-    )
+    ![
+      "incomplete",
+      "ready",
+      "screening",
+      "pending",
+      "confirmed",
+      "unassigned",
+    ].includes(data.homeState)
   )
     throw Error("Invalid data");
   return {

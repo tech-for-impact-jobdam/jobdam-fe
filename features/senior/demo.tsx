@@ -20,6 +20,7 @@ export function Demo() {
           "screening",
           "pending",
           "confirmed",
+          "unassigned",
         ] as HomeState[]
       ).map((state, i) => (
         <button
@@ -42,6 +43,7 @@ export function Demo() {
               "지원 완료 · 심사 중",
               "배정 완료 · 수락 대기",
               "일자리 확정",
+              "이번 회차 미배정",
             ][i]
           }
         </button>

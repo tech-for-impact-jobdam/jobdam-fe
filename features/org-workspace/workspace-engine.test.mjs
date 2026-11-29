@@ -271,15 +271,20 @@ test("optional information never affects matching and recomputation clears whole
   const r = s.matchResults.find((r) => r.jobId);
   app.dispatch(`candidate:${r.seniorId}:${r.jobId}`);
   app.dispatch("excludeMatch", {
-    "match-reason-category": "근무 일정",
-    "match-reason": "일정 변경",
+    "match-reason-category": "SCHEDULE",
   });
+  assert.deepEqual(s.matchResults, before);
+  assert.equal(s.matchingFlow.exclusionsPending, true);
+  assert.equal(s.matchingFlow.planConfirmed, false);
+  app.show("ORG-07");
+  assert.match(app.dispatch("confirmMatchPlan"), /재계산/);
+  app.dispatch("recomputeMatch");
   assert.ok(
     !s.matchResults.some(
       (x) => x.seniorId === r.seniorId && x.jobId === r.jobId,
     ),
   );
-  assert.equal(s.matchingFlow.planConfirmed, false);
+  assert.equal(s.matchingFlow.exclusionsPending, false);
 });
 test("legacy hold inquiries migrate to processing and retain body/current memo only", () => {
   const base = setup().getState();
@@ -382,4 +387,121 @@ test("inquiry memo survives paging and status filters restart at page one", () =
   assert.equal(s.drafts["ORG-09"]["inquiry-page"], 1);
   assert.equal(s.drafts["ORG-09"]["inquiry-note-Q-0"], "작성 중 메모");
   assert.equal(app.profileProgress().total, 32);
+});
+
+test("batch exclusions preserve results and candidates across reload, and block approval until recomputed", () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => mem.get(k),
+    setItem: (k, v) => mem.set(k, v),
+  };
+  let app = setup(storage);
+  selectFew(app);
+  let state = app.getState();
+  const original = structuredClone(state.matchResults);
+  const candidateCount = state.matchingFlow.candidates.length;
+  for (const result of original) {
+    app.dispatch(`candidate:${result.seniorId}:${result.jobId}`);
+    const resultMessage = app.dispatch("excludeMatch", {
+      "match-reason-category": "SCHEDULE",
+      "match-reason": "discard this old detail",
+    });
+    assert.match(resultMessage, /전체 재계산/);
+    assert.match(app.renderToString(), /전체 배치안으로/);
+    state = app.getState();
+    assert.deepEqual(state.matchResults, original);
+  }
+  assert.equal(state.matchingFlow.exclusions.length, 2);
+  assert.ok(state.matchingFlow.exclusions.every((e) => e.reason === ""));
+  app = createAgencyWorkspace(null, { storage, path: "/org/matching" });
+  state = app.getState();
+  app.renderToString();
+  assert.equal(state.matchingFlow.candidates.length, candidateCount);
+  assert.deepEqual(state.matchResults, original);
+  assert.match(app.renderToString(), /재계산 전 결과/);
+  assert.match(app.dispatch("confirmMatchPlan"), /재계산/);
+  assert.match(app.dispatch("approveMatch"), /재계산/);
+  app.dispatch("recomputeMatch");
+  state = app.getState();
+  assert.equal(state.matchResults.filter((r) => r.jobId).length, 0);
+  const html = app.renderToString();
+  assert.match(html, /미배정·제외 현황/);
+  assert.equal((html.match(/id="match-exclusions"/g) || []).length, 1);
+  assert.doesNotMatch(html, /전체 후보 조합과 미배정 사유|상세 보기 방식/);
+  app.dispatch("matchGroup:excluded");
+  assert.match(app.renderToString(), /근무 일정/);
+  app.dispatch("restoreMatch:0");
+  state = app.getState();
+  assert.equal(state.matchResults.filter((r) => r.jobId).length, 0);
+  assert.equal(state.matchingFlow.exclusionsPending, true);
+  app.dispatch("recomputeMatch");
+  state = app.getState();
+  assert.equal(state.matchResults.filter((r) => r.jobId).length, 1);
+});
+
+test("only OTHER requires a detail; all six exclusion reasons use the new codes", () => {
+  const app = setup();
+  selectFew(app);
+  const state = app.getState();
+  const result = state.matchResults.find((r) => r.jobId);
+  app.dispatch(`candidate:${result.seniorId}:${result.jobId}`);
+  assert.doesNotMatch(app.renderToString(), /textarea name="match-reason"/);
+  assert.match(
+    app.dispatch("excludeMatch", {
+      "match-reason-category": "OTHER",
+      "match-reason": "   ",
+    }),
+    /구체적인/,
+  );
+  assert.equal(state.matchingFlow.exclusions.length, 0);
+  for (const category of [
+    "WORK_CONTENT",
+    "COMMUTE",
+    "SCHEDULE",
+    "PERFORMANCE",
+    "NO_LONGER_WILLING",
+    "OTHER",
+  ]) {
+    app.dispatch("excludeMatch", {
+      "match-reason-category": category,
+      "match-reason": category === "OTHER" ? "작업 확인 필요" : "old text",
+    });
+    assert.equal(state.matchingFlow.exclusions[0].category, category);
+    assert.equal(
+      state.matchingFlow.exclusions[0].reason,
+      category === "OTHER" ? "작업 확인 필요" : "",
+    );
+    app.dispatch("restoreMatch:0");
+  }
+});
+
+test("exclusion totals count people once and retain reassigned pairs separately", () => {
+  const app = setup();
+  app.show("ORG-07");
+  app.dispatch("clearAllMatchSeniors");
+  app.dispatch("clearAllMatchJobs");
+  app.dispatch("runMatch", {
+    "match-senior-S-101": true,
+    "match-job-J-01": true,
+    "match-job-J-04": true,
+  });
+  app.dispatch("optimizeMatch");
+  const state = app.getState();
+  const first = state.matchResults[0];
+  app.dispatch(`candidate:${first.seniorId}:${first.jobId}`);
+  app.dispatch("excludeMatch", { "match-reason-category": "WORK_CONTENT" });
+  app.show("ORG-07");
+  app.dispatch("recomputeMatch");
+  const reassigned = state.matchResults[0];
+  assert.ok(reassigned.jobId && reassigned.jobId !== first.jobId);
+  let html = app.renderToString();
+  assert.match(html, /다른 일자리 가배정/);
+  assert.doesNotMatch(html, /<h4>제외<\/h4>/);
+  app.dispatch(`candidate:${reassigned.seniorId}:${reassigned.jobId}`);
+  app.dispatch("excludeMatch", { "match-reason-category": "COMMUTE" });
+  app.show("ORG-07");
+  app.dispatch("recomputeMatch");
+  html = app.renderToString();
+  assert.match(html, /제외 조합 2건/);
+  assert.match(html, /<h4>제외<\/h4><strong>1<small>명/);
 });

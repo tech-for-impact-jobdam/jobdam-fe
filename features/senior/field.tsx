@@ -26,7 +26,7 @@ export function Field({
       <fieldset className={s.field}>
         <legend>{label}</legend>
         <div
-          className={`${s.options} ${q.options?.every((option) => option.length <= 8) ? s.compactOptions : ""}`}
+          className={`${s.options} ${!(q.type === "single" && q.options?.length === 3) && q.options?.every((option) => option.length <= 8) ? s.compactOptions : ""}`}
         >
           {q.options?.map((option) => (
             <label key={option}>
@@ -49,16 +49,20 @@ export function Field({
             </label>
           ))}
         </div>
-        {q.code === "PREFERRED_TASKS" && (
-          <AnswerDetail
-            value={String(answers.PREFERRED_TASKS_note ?? "")}
-            onChange={(value) => onChange("PREFERRED_TASKS_note", value)}
-          />
-        )}
+        {["PREFERRED_TASKS", "AVOIDED_TASKS"].includes(q.code) &&
+          Array.isArray(value) &&
+          value.length > 0 && (
+            <AnswerDetail
+              key={q.code}
+              avoided={q.code === "AVOIDED_TASKS"}
+              value={String(answers[q.code + "_note"] ?? "")}
+              onChange={(value) => onChange(q.code + "_note", value)}
+            />
+          )}
         {q.type === "single" && !q.required && clearable && (
           <button
             type="button"
-            className={s.textButton}
+            className={`${s.textButton} ${s.clearSelection}`}
             onClick={() => onChange(q.code, "")}
           >
             선택 해제
@@ -92,23 +96,51 @@ export function Field({
           )}
           <input
             type="date"
+            min="0001-01-01"
+            max="9999-12-31"
             aria-label="시작 가능일"
             value={String(value ?? "")}
-            onChange={(e) => onChange(q.code, e.target.value)}
+            onChange={(e) => {
+              if (
+                q.type !== "date" ||
+                !e.target.value ||
+                e.target.validity.valid
+              )
+                onChange(q.code, e.target.value);
+            }}
           />
         </span>
       ) : q.type === "textarea" ? (
         <textarea
           value={String(value ?? "")}
-          onChange={(e) => onChange(q.code, e.target.value)}
+          onChange={(e) => {
+            if (q.type !== "date" || !e.target.value || e.target.validity.valid)
+              onChange(q.code, e.target.value);
+          }}
         />
       ) : (
         <input
           type={q.type}
+          min={q.type === "date" ? "0001-01-01" : undefined}
+          max={
+            q.type === "date"
+              ? q.code === "birth_date"
+                ? new Intl.DateTimeFormat("en-CA", {
+                    timeZone: "Asia/Seoul",
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                  }).format(new Date())
+                : "9999-12-31"
+              : undefined
+          }
           value={String(value ?? "")}
           readOnly={q.code === "phone"}
           autoComplete={q.code === "name" ? "name" : undefined}
-          onChange={(e) => onChange(q.code, e.target.value)}
+          onChange={(e) => {
+            if (q.type !== "date" || !e.target.value || e.target.validity.valid)
+              onChange(q.code, e.target.value);
+          }}
         />
       )}
     </label>

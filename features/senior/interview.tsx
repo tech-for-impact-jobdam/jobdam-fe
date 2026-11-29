@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { pendingInterviewSteps, resumeAnswers } from "./interview-queue";
 import { Field } from "./field";
+import { PublicConsentDialog } from "./public-consent-dialog";
+import { interviewCommit } from "./interview-save";
+import { VoicePanel } from "./voice-panel";
 import { useSenior } from "./store";
 import {
   initialQuestions,
@@ -41,9 +44,9 @@ const steps: Step[] = [
     question: {
       code: `story_${i}`,
       label: [
-        "직장에서 하신 일",
-        "집이나 동네에서 하신 일",
-        "직접 맡아 하신 일",
+        "예전에 하셨던 일·역할",
+        "집이나 동네에서 하신 일·역할",
+        "직접 맡아 하신 일·역할",
       ][i],
       title: "정리한 내용을 확인해 주세요.",
       type: "textarea" as const,
@@ -62,9 +65,10 @@ steps.push(
     .map((question, i) => ({ question, stage: 12 + i })),
 );
 export function Interview() {
-  const { bfcacheId } = useRouter();
+  const { bfcacheId, push } = useRouter();
   const store = useSenior();
   const [saveError, setSaveError] = useState("");
+  const publicDialog = useRef<HTMLDialogElement>(null);
   if (!store.ready) return <p role="status">정보를 불러오고 있어요.</p>;
   if (store.error)
     return (
@@ -89,21 +93,20 @@ export function Interview() {
         )}
         <button
           className={s.button}
-          onClick={() => {
-            if (
-              !store.save({
-                answers: initial,
-                draft: null,
-                draftStep: 0,
-                draftQueue: undefined,
-                interviewSaved: true,
-              })
-            )
-              setSaveError("저장하지 못했어요. 다시 시도해 주세요.");
-          }}
+          onClick={() => publicDialog.current?.showModal()}
         >
           작성한 답변 저장하기
         </button>
+        <PublicConsentDialog
+          dialog={publicDialog}
+          error={saveError}
+          onDecision={(shared) => {
+            if (store.save(interviewCommit(store.data, initial, shared))) {
+              publicDialog.current?.close();
+              push("/senior/home");
+            } else setSaveError("저장하지 못했어요. 다시 시도해 주세요.");
+          }}
+        />
       </>
     );
   if (!pendingInterviewSteps(steps, initial, started).length)
@@ -134,8 +137,9 @@ function InterviewForm({
   const [index, setIndex] = useState(0),
     [error, setError] = useState(""),
     [voice, setVoice] = useState(true),
-    [voiceNotice, setVoiceNotice] = useState(false);
+    [editingSummary, setEditingSummary] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const publicDialog = useRef<HTMLDialogElement>(null);
   const step = queue[index],
     q = step.question;
   function change(code: string, value: Answer) {
@@ -152,32 +156,31 @@ function InterviewForm({
     setIndex(Math.max(0, Math.min(next, queue.length - 1)));
     setError("");
     setVoice(true);
-    setVoiceNotice(false);
+    setEditingSummary(false);
     document.getElementById("interview-title")?.focus();
   }
   function advance() {
     if (index === queue.length - 1) finish(false);
     else move(index + 1);
   }
-  function finish(draft: boolean) {
+  function finish(draft: boolean, shared?: boolean) {
+    if (!draft && shared === undefined) {
+      publicDialog.current?.showModal();
+      return;
+    }
     const update = draft
       ? {
           draft: answers,
           draftStep: index,
           draftQueue: queue.map((step) => steps.indexOf(step)),
         }
-      : {
-          answers,
-          draft: null,
-          draftStep: 0,
-          draftQueue: undefined,
-          interviewSaved: true,
-        };
+      : interviewCommit(store.data, answers, shared === true);
     if (!store.save(update)) {
       setError("저장하지 못했어요. 입력 내용은 유지돼요. 다시 시도해 주세요.");
       return;
     }
     dialog.current?.close();
+    publicDialog.current?.close();
     router.push("/senior/home");
   }
   return (
@@ -194,7 +197,6 @@ function InterviewForm({
         <span>
           {saved ? `${index + 1} / ${queue.length}` : `${step.stage} / 11`}
         </span>
-        <span>프로필 인터뷰</span>
       </div>
       {saved && !queue.some((step) => step.question.required) && (
         <p className={s.muted}>
@@ -207,11 +209,13 @@ function InterviewForm({
         max={saved ? queue.length : 11}
       />
       {q.type === "intro" ? (
-        <p>
-          직장에서 하신 일, 집안일이나 이웃을 도왔던 경험을 들려주세요. 세 가지
-          질문에 말로 하거나 직접 써 주세요. 앞의 두 질문은 나중에 답할 수
-          있어요. 마지막 질문에는 직접 해보신 일을 한 가지 이상 적어 주세요.
-        </p>
+        <>
+          <p>직장에서 하신 일, 집안일이나 이웃을 도왔던 경험을 들려주세요.</p>
+          <p>
+            세 가지 질문에 말로 하거나 직접 써 주세요. 생각나지 않으면 다음으로
+            넘어가도 괜찮아요.
+          </p>
+        </>
       ) : q.type === "story" ? (
         <>
           <p className={s.eyebrow}>
@@ -234,40 +238,8 @@ function InterviewForm({
             </button>
           </div>
           {voice ? (
-            <section
-              className={`${s.card} ${s.voicePanel}`}
-              aria-label="음성으로 답하기"
-            >
-              <p>마이크 버튼을 누르고 말씀해 주세요</p>
-              <button
-                className={s.microphone}
-                aria-label="말하기 시작"
-                onClick={() => setVoiceNotice(true)}
-              >
-                <svg aria-hidden="true" viewBox="0 0 32 32" fill="none">
-                  <rect
-                    x="11"
-                    y="3"
-                    width="10"
-                    height="17"
-                    rx="5"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                  />
-                  <path
-                    d="M6 15v2a10 10 0 0020 0v-2M16 27v4M10 31h12"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                  />
-                </svg>
-              </button>
-              <strong>누르면 말하기 시작</strong>
-              {voiceNotice && (
-                <p className={s.muted} role="status">
-                  음성 연결을 준비 중이에요. 지금은 ‘직접 쓰기’로 답할 수
-                  있어요.
-                </p>
-              )}
+            <section className={s.voicePanel} aria-label="음성으로 답하기">
+              <VoicePanel key={q.code} />
             </section>
           ) : (
             <Field
@@ -276,11 +248,7 @@ function InterviewForm({
               onChange={change}
             />
           )}
-          {q.required ? (
-            <p className={s.notice}>
-              직접 해보신 일을 알려주세요. 나중에 답해도 괜찮아요.
-            </p>
-          ) : (
+          {!q.required && (
             <button
               className={`${s.textButton} ${s.exit}`}
               onClick={() => advance()}
@@ -289,15 +257,29 @@ function InterviewForm({
             </button>
           )}
         </>
-      ) : (
-        <>
-          {step.summary && (
-            <p className={s.muted}>
-              자동 분석은 연결 전이에요. 입력하신 내용을 확인하고 수정해 주세요.
-            </p>
+      ) : step.summary ? (
+        <section className={s.card}>
+          <h2>{q.label}</h2>
+          {editingSummary ? (
+            <label className={s.field}>
+              <textarea
+                aria-label={q.label + " 수정"}
+                value={String(answers[q.code] ?? "")}
+                onChange={(e) => change(q.code, e.target.value)}
+              />
+            </label>
+          ) : (
+            <p className={s.answerText}>{String(answers[q.code] ?? "")}</p>
           )}
-          <Field question={q} answers={answers} onChange={change} />
-        </>
+          <button
+            className={s.secondary}
+            onClick={() => setEditingSummary((previous) => !previous)}
+          >
+            {editingSummary ? "수정 완료" : "수정하기"}
+          </button>
+        </section>
+      ) : (
+        <Field key={q.code} question={q} answers={answers} onChange={change} />
       )}
       {error && (
         <p className={s.error} role="alert">
@@ -313,15 +295,11 @@ function InterviewForm({
           이전
         </button>
         <button className={s.button} onClick={() => advance()}>
-          {q.type === "intro"
-            ? "이야기 시작하기"
-            : step.summary
-              ? "내용 확인"
-              : index === queue.length - 1
-                ? "저장하기"
-                : q.code === "name"
-                  ? "성명 입력 완료"
-                  : "다음"}
+          {index === queue.length - 1
+            ? "저장하기"
+            : q.code === "name"
+              ? "성명 입력 완료"
+              : "다음"}
         </button>
       </div>
       <button
@@ -330,28 +308,36 @@ function InterviewForm({
       >
         나가기
       </button>
+      <PublicConsentDialog
+        dialog={publicDialog}
+        error={error}
+        onDecision={(shared) => finish(false, shared)}
+      />
       <dialog ref={dialog} className={s.dialog} aria-labelledby="exit-title">
         <h2 id="exit-title">작성한 내용을 저장할까요?</h2>
         <p>저장하지 않으면 지금까지 작성한 내용은 모두 사라집니다.</p>
-        <p className={s.muted}>이전에 저장한 답변과 초안은 그대로 보관돼요.</p>
-        <button className={s.button} onClick={() => finish(true)}>
-          저장하고 나가기
-        </button>
         <button
-          className={s.secondary}
-          onClick={() => {
-            dialog.current?.close();
-            router.push("/senior/home");
-          }}
-        >
-          아니오 · 저장하지 않고 나가기
-        </button>
-        <button
-          className={s.textButton}
+          type="button"
+          className={s.dialogClose}
+          aria-label="닫기"
           onClick={() => dialog.current?.close()}
         >
-          계속 작성하기
+          ×
         </button>
+        <div className={s.nav}>
+          <button
+            className={s.secondary}
+            onClick={() => {
+              dialog.current?.close();
+              router.push("/senior/home");
+            }}
+          >
+            아니오
+          </button>
+          <button className={s.button} onClick={() => finish(true)}>
+            저장
+          </button>
+        </div>
       </dialog>
     </>
   );

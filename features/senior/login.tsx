@@ -1,11 +1,10 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useSenior, emptyData, type SeniorData } from "./store";
 import s from "./senior.module.css";
 import { ServiceTerms, PrivacyConsent } from "./policies";
-import { otpRemaining, formatOtpTime } from "./otp";
+import { otpRemaining } from "./otp";
 export function Login() {
   const store = useSenior(),
     router = useRouter();
@@ -172,10 +171,6 @@ export function Login() {
               />
               <span>[필수] 이용약관에 동의합니다</span>
             </label>
-            <details>
-              <summary>어르신 서비스 이용약관 보기</summary>
-              <ServiceTerms />
-            </details>
             <label className={s.check}>
               <input
                 type="checkbox"
@@ -185,11 +180,19 @@ export function Login() {
               <span>[필수] 개인정보 이용에 동의합니다</span>
             </label>
             <details>
+              <summary>어르신 서비스 이용약관 보기</summary>
+              <ServiceTerms />
+            </details>
+            <details>
               <summary>개인정보 수집·이용 내용 보기</summary>
               <PrivacyConsent />
             </details>
             <button className={s.button}>동의하고 시작하기</button>
-            <button type="button" className={s.secondary} onClick={reset}>
+            <button
+              type="button"
+              className={`${s.textButton} ${s.exit}`}
+              onClick={reset}
+            >
               다른 번호로 인증하기
             </button>
           </>
@@ -220,6 +223,7 @@ export function Login() {
             </button>
             {sent && (
               <>
+                <p>문자로 받은 인증번호 6자리를 입력해 주세요.</p>
                 <label className={s.field}>
                   인증번호 6자리
                   <input
@@ -230,13 +234,6 @@ export function Login() {
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                   />
                 </label>
-                <p className={s.notice}>
-                  화면 확인용 인증번호: 123456 · 실제 문자는 발송하지 않아요.
-                  <br />
-                  {remaining.valid > 0
-                    ? `유효시간 ${formatOtpTime(remaining.valid)}`
-                    : "인증 시간이 지났어요. 다시 받아주세요."}
-                </p>
                 <button className={s.button}>인증번호 확인</button>
               </>
             )}
@@ -250,9 +247,6 @@ export function Login() {
           </p>
         )}
       </form>
-      <Link href="/senior" className={s.secondary}>
-        방문 준비서류 안내
-      </Link>
     </>
   );
 }

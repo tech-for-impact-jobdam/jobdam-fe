@@ -1,17 +1,19 @@
 import type { Job } from "@/features/jobs/data";
 export type SeniorJob = Job & {
+  workplace: string;
   support: string;
   requirements: { question: string; answer: string }[];
 };
 const common = {
   region: "대전 중구",
+  workplace: "대전 중구 (가상 근무지)",
   compensation: "담당 기관 확인",
   capacity: 1,
   support: "담당 기관과 확인",
   conditions: [],
   requirements: [],
 };
-export const seniorJobs: SeniorJob[] = [
+const templates: SeniorJob[] = [
   {
     ...common,
     id: "j-001",
@@ -55,9 +57,18 @@ export const seniorJobs: SeniorJob[] = [
     title: "폐현수막재활용제작",
     category: "노인공익활동사업",
     summary: "재단·재봉 · 생활용품 제작",
-    schedule: "월·수·금 오전",
+    schedule: "월·수·금 오전 09~12시",
     tasks: ["재단·재봉", "생활용품 제작"],
-    conditions: ["반복적인 손 사용과 재봉도구 사용을 확인해요."],
+    conditions: [],
+    support: "작업 중 휴식",
+    requirements: [
+      { question: "정교한 손동작이 가능한가요?", answer: "그렇다" },
+      { question: "반복적인 손 사용이 가능한가요?", answer: "그렇다" },
+      {
+        question: "작은 글씨·물품을 확인할 수 있나요? (안경 사용 가능)",
+        answer: "그렇다",
+      },
+    ],
   },
   {
     ...common,
@@ -100,3 +111,17 @@ export const seniorJobs: SeniorJob[] = [
     conditions: ["운반 가능한 무게와 이동 범위를 확인해요."],
   },
 ];
+
+// Same 25 district postings (750 places) as the current wireframe demo.
+export const seniorJobs: SeniorJob[] = Array.from(
+  { length: 25 },
+  (_, index) => {
+    const template = templates[[0, 1, 2, 0, 1][index % 5]];
+    return {
+      ...template,
+      id: `j-${String(index + 1).padStart(3, "0")}`,
+      title: `${template.title} · ${index + 1}권역`,
+      capacity: 30,
+    };
+  },
+);

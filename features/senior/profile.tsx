@@ -10,7 +10,6 @@ import {
   basicQuestions,
   initialQuestions,
   storyQuestions,
-  remainingQuestions,
   workQuestions,
   preferenceQuestions,
   type Answers,
@@ -87,10 +86,35 @@ export function Profile({
   function change(code: string, value: Answer) {
     setValues((prev) => ({ ...prev, [code]: value }));
   }
-  const show = (code: string) =>
-    Array.isArray(d.answers[code])
-      ? (d.answers[code] as string[]).join(" · ")
-      : d.answers[code] || "미입력";
+  const displayValue = (value: Answer | undefined) =>
+    Array.isArray(value) ? value.join(" · ") : value || "";
+  const summaryValues: Answers = {
+    ...d.answers,
+    period:
+      displayValue(d.answers.period_range) ||
+      d.experiences
+        .map((entry) => displayValue(entry.period_range))
+        .filter(Boolean)
+        .join(" · "),
+    certificates: d.experiences
+      .filter(
+        (entry) =>
+          entry.experience_type === "LICENSE" ||
+          entry.experience_kind === "자격·면허",
+      )
+      .map((entry) => displayValue(entry.license_title || entry.title))
+      .filter(Boolean)
+      .join(" · "),
+    schedule: [d.answers.WORK_DAYS, d.answers.WORK_SLOTS]
+      .map(displayValue)
+      .filter(Boolean)
+      .join(" · "),
+    commute: [d.answers.COMMUTE_MODES, d.answers.COMMUTE_MAX_TIME]
+      .map(displayValue)
+      .filter(Boolean)
+      .join(" · "),
+  };
+  const show = (code: string) => displayValue(summaryValues[code]);
   return (
     <>
       <h1>내 정보</h1>
@@ -153,6 +177,7 @@ export function Profile({
           {progress.percent < 100 && (
             <section className={`${s.card} ${s.highlight}`}>
               <h2>프로필 등록을 완료해 주세요</h2>
+              <p>인터뷰를 마치면 내 정보를 한눈에 볼 수 있어요.</p>
               <div className={s.progress}>
                 <span>필수정보 완성도</span>
                 <strong>{progress.percent}%</strong>
@@ -162,22 +187,8 @@ export function Profile({
                 value={progress.percent}
                 max={100}
               />
-              <p>
-                {remainingQuestions(d.answers).length
-                  ? "아직 작성하지 않은 정보를 이어서 알려주세요."
-                  : "작성은 마쳤어요. 기관 확인·서류 확인이 남아 있어요."}
-              </p>
-              <Link
-                className={s.button}
-                href={
-                  remainingQuestions(d.answers).length || d.draft
-                    ? "/senior/interview"
-                    : "/senior/experience"
-                }
-              >
-                {remainingQuestions(d.answers).length || d.draft
-                  ? "남은 질문 이어서 작성하기"
-                  : "서류 확인하기"}
+              <Link className={s.button} href="/senior/interview">
+                프로필 완성하러 가기
               </Link>
             </section>
           )}
@@ -193,15 +204,25 @@ export function Profile({
                     ["주소", "address"],
                   ],
                 ],
-                ["경력·경험", [["직접 맡아 하신 일", "story_2"]]],
+                [
+                  "경력·경험",
+                  [
+                    ["해오신 일", "story_0"],
+                    ["일하신 기간", "period"],
+                    ["집·동네에서 해온 일", "story_1"],
+                    ["직접 맡아 하신 일", "story_2"],
+                    ["경험 분야", "LIFE_EXPERIENCE"],
+                    ["자격증", "certificates"],
+                  ],
+                ],
                 [
                   "희망 근무조건",
                   [
                     ["근무지역", "regions"],
-                    ["가능한 요일", "WORK_DAYS"],
-                    ["시간대", "WORK_SLOTS"],
+                    ["요일·시간대", "schedule"],
+                    ["주당 근무 일수", "WORK_DAYS_PER_WEEK"],
                     ["하고 싶은 일", "PREFERRED_TASKS"],
-                    ["출퇴근", "COMMUTE_MODES"],
+                    ["출퇴근", "commute"],
                   ],
                 ],
                 [
@@ -210,33 +231,26 @@ export function Profile({
                     ["편하게 걷는 시간", "WALK_DURATION"],
                     ["옮길 수 있는 무게", "CARRY_WEIGHT"],
                     ["피하거나 조정할 환경", "ENV_SUPPORT"],
+                    ["필요한 배려", "ENV_SUPPORT_note"],
                   ],
                 ],
-              ].map(([title, fields]) => (
-                <section className={s.card} key={String(title)}>
-                  <h2>{String(title)}</h2>
-                  <dl>
-                    {(fields as string[][]).map(([label, code]) => (
-                      <div key={code}>
-                        <dt>{label}</dt>
-                        <dd>{show(code)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              ))}
-              {progress.percent === 100 && (
-                <>
-                  <div className={s.progress}>
-                    <span>필수정보 완성도</span>
-                    <strong>100%</strong>
-                  </div>
-                  <progress
-                    aria-label="필수정보 완성도"
-                    value={100}
-                    max={100}
-                  />
-                </>
+              ].map(
+                ([title, fields]) =>
+                  (fields as string[][]).some(([, code]) => show(code)) && (
+                    <section className={s.card} key={String(title)}>
+                      <h2>{String(title)}</h2>
+                      <dl className={s.profileSummary}>
+                        {(fields as string[][])
+                          .filter(([, code]) => show(code))
+                          .map(([label, code]) => (
+                            <div key={code}>
+                              <dt>{label}</dt>
+                              <dd>{show(code)}</dd>
+                            </div>
+                          ))}
+                      </dl>
+                    </section>
+                  ),
               )}
             </>
           )}
@@ -259,8 +273,9 @@ export function Profile({
               경력·경험 수정하기
             </Link>
           )}
+          <hr className={s.settingsDivider} />
+          <h2>설정</h2>
           <section className={s.card}>
-            <h2>설정</h2>
             <details>
               <summary>민간 기업에 프로필 공개</summary>
               <p>이름·연락처는 공개하지 않아요.</p>
@@ -341,89 +356,43 @@ export function Profile({
                   ? "아래 업무 정보를 공개하는 데 동의했어요."
                   : "현재 프로필은 비공개예요."}
               </p>
+              <ConsentHistory
+                entries={(d.consentHistory ?? []).filter(
+                  (entry) => entry.subject === "프로필 공개 범위",
+                )}
+                title="프로필 공개 동의 이력"
+              />
             </details>
+          </section>
+          <section className={s.card}>
             <details>
               <summary>약관·동의</summary>
-              <p>
-                필수 이용약관·개인정보 이용:{" "}
-                {d.termsAt ? "동의 완료" : "미동의"}
-              </p>
+              <div className={s.consentRow}>
+                <span>이용약관</span>
+                <span className={s.badge}>
+                  {d.termsAt ? "동의 완료" : "미동의"}
+                </span>
+              </div>
+              <div className={s.consentRow}>
+                <span>개인정보 이용</span>
+                <span className={s.badge}>
+                  {d.privacyAt || d.termsAt ? "동의 완료" : "미동의"}
+                </span>
+              </div>
               <details>
-                <summary>이용약관 보기</summary>
+                <summary>어르신 서비스 이용약관 보기</summary>
                 <ServiceTerms />
               </details>
               <details>
                 <summary>개인정보 수집·이용 내용 보기</summary>
                 <PrivacyConsent />
               </details>
-              <label className={`${s.check} ${s.field}`}>
-                <input
-                  type="checkbox"
-                  checked={d.marketing}
-                  onChange={(e) =>
-                    recordConsent(
-                      "서비스 소식·혜택 안내",
-                      e.target.checked ? "동의" : "철회",
-                      { marketing: e.target.checked },
-                    )
-                  }
-                />
-                <span>[선택] 서비스 소식·혜택 안내</span>
-              </label>
-              <label className={`${s.check} ${s.field}`}>
-                <input
-                  type="checkbox"
-                  checked={d.aiConsent}
-                  onChange={(e) =>
-                    recordConsent(
-                      "인터뷰 AI 분석",
-                      e.target.checked ? "동의" : "철회",
-                      { aiConsent: e.target.checked },
-                    )
-                  }
-                />
-                <span>[선택] 인터뷰 AI 분석</span>
-              </label>
-              <p className={s.muted}>
-                선택 항목에 동의하지 않아도 이용할 수 있어요. 현재 문자 안내·AI
-                분석은 실행되지 않아요.
-              </p>
-              <details>
-                <summary>동의 변경 이력</summary>
-                {d.termsAt && (
-                  <p className={s.muted}>
-                    필수 약관 최근 동의:{" "}
-                    {new Date(d.termsAt).toLocaleString("ko-KR", {
-                      timeZone: "Asia/Seoul",
-                    })}
-                  </p>
+              <ConsentHistory
+                entries={(d.consentHistory ?? []).filter(
+                  (entry) => entry.subject !== "프로필 공개 범위",
                 )}
-                {d.consentHistory?.length ? (
-                  <ul>
-                    {[...d.consentHistory].reverse().map((entry, i) => (
-                      <li key={`${entry.at}-${i}`}>
-                        <strong>
-                          {entry.subject}: {entry.value}
-                        </strong>
-                        <br />
-                        <small>
-                          {new Date(entry.at).toLocaleString("ko-KR", {
-                            timeZone: "Asia/Seoul",
-                          })}
-                          {entry.version
-                            ? ` · ${entry.version.replace("local-draft-", "약관 초안 ")}`
-                            : ""}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    아직 기록된 변경 이력이 없어요. 이전의 변경 내역은 소급해서
-                    생성하지 않아요.
-                  </p>
-                )}
-              </details>
+                title="동의 변경 이력"
+              />
             </details>
           </section>
         </>
@@ -452,5 +421,40 @@ export function Profile({
         </button>
       </dialog>
     </>
+  );
+}
+
+function ConsentHistory({
+  entries,
+  title,
+}: {
+  entries: { subject: string; value: string; at: string; version?: string }[];
+  title: string;
+}) {
+  return (
+    <details>
+      <summary>
+        {title} ({entries.length})
+      </summary>
+      {entries.length ? (
+        <ul>
+          {[...entries].reverse().map((entry, i) => (
+            <li key={`${entry.at}-${i}`}>
+              <strong>
+                {entry.subject}: {entry.value}
+              </strong>
+              <br />
+              <small>
+                {new Date(entry.at).toLocaleString("ko-KR", {
+                  timeZone: "Asia/Seoul",
+                })}
+              </small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>아직 기록된 변경 이력이 없어요.</p>
+      )}
+    </details>
   );
 }

@@ -177,7 +177,11 @@ test("member inquiry contacts are read-only and ignore forged form contact field
   const app = business({ savedState: memberState() });
   app.dispatch("generalInquiry");
   assert.match(app.renderToString(), /가상 기업 A/);
-  assert.match(app.renderToString(), /계정에 등록된 정보를 사용합니다/);
+  assert.match(app.renderToString(), /inquiry-account-details/);
+  assert.doesNotMatch(
+    app.renderToString(),
+    /<input[^>]+name="(?:company|contact-name|contact-phone|contact-email)"/,
+  );
   app.dispatch("submitInquiry", form);
   assert.equal(
     app.getState().businessAccounts["01000000000"].company,
@@ -371,8 +375,15 @@ test("inquiry navigation preserves receipt; only new inquiry starts a new form",
   app.dispatch("submitInquiry", form);
   const receipt = app.getState().inquirySent;
   assert.match(app.renderToString(), /지원사업 문의가 접수되었습니다/);
-  assert.match(app.renderToString(), /가상 기업 A/);
-  assert.match(app.renderToString(), /오전 방문객 안내 업무/);
+  assert.match(app.renderToString(), new RegExp(receipt));
+  assert.equal(
+    app.getState().inquiries.find((q) => q.id === receipt).company,
+    "가상 기업 A",
+  );
+  assert.equal(
+    app.getState().inquiries.find((q) => q.id === receipt).body,
+    "오전 방문객 안내 업무",
+  );
   app.updatePath("/business");
   app.updatePath("/business/inquiry");
   assert.equal(app.getState().inquirySent, receipt);

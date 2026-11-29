@@ -73,6 +73,10 @@ export function createBusinessScreens(ctx) {
         signedIn: false,
       });
       delete state().drafts[id]?.otp;
+      if (id === "BUS-LOGIN") {
+        session().phone = "";
+        state().drafts[id] = {};
+      }
     }
     if (initial) delete state().businessJoinResume;
     else state().businessJoinResume = !!resume;
@@ -105,7 +109,8 @@ export function createBusinessScreens(ctx) {
       const publication = self
         ? { consent: s.consent && p.initialSaved, ...s.publish }
         : s.publications?.[p.id] ||
-          (["S-101", "S-102", "S-103"].includes(p.id)
+          (p.demoPublicationId === p.id ||
+          ["S-101", "S-102", "S-103"].includes(p.id)
             ? { consent: true, career: true, skills: true, wishes: true }
             : null);
       if (!publication?.consent) return [];
@@ -155,11 +160,7 @@ export function createBusinessScreens(ctx) {
     navigate("BUS-03", true);
   }
   function talentSummary(id) {
-    if (!id)
-      return box(
-        "<h3>고용지원사업 상담</h3><p>참여할 수 있는 지원사업과 대상 요건, 모집 시기, 신청 절차를 문의해 주세요.</p>",
-        "soft",
-      );
+    if (!id) return "";
     const p = publicProfiles().find((p) => p.id === id);
     if (!p)
       return notice(
@@ -201,9 +202,6 @@ export function createBusinessScreens(ctx) {
         ) +
         field("업무·경험·지역 검색", "talent-query", d["talent-query"] || "") +
         action("인재 찾기", "searchTalent", "primary") +
-        notice(
-          "회원 계정으로 인재를 살펴보고 문의할 수 있습니다. 시니어의 이름·연락처·건강·서류·인터뷰 원문은 공개되지 않습니다.",
-        ) +
         (list.length
           ? `<div class="cards">${list.map(card).join("")}</div>`
           : '<div class="empty">조건에 맞는 공개 인재가 없습니다.</div>') +
@@ -220,7 +218,7 @@ export function createBusinessScreens(ctx) {
           ) + go("공개 인재풀로", "BUS-01")
         );
       return (
-        intro("공개 인재 " + esc(p.id), "공개에 동의한 항목만 표시됩니다.") +
+        intro("공개 인재 " + esc(p.id)) +
         (p.career
           ? box("<h3>경력·경험 요약</h3><p>" + esc(p.career) + "</p>")
           : "") +
@@ -230,7 +228,6 @@ export function createBusinessScreens(ctx) {
         (p.wishes
           ? box("<h3>근무 희망조건</h3><p>" + esc(p.wishes) + "</p>")
           : "") +
-        notice("고용 문의는 담당 중개기관이 연결합니다.") +
         actions(
           action("인재 문의", "inquire:" + p.id, "primary"),
           go("인재풀로", "BUS-01", "quiet"),
@@ -244,9 +241,7 @@ export function createBusinessScreens(ctx) {
           intro(
             (sent.kind === "support" ? "지원사업 문의" : "고용 문의") +
               "가 접수되었습니다.",
-            "담당 기관에서 내용을 확인한 후 안내합니다.",
           ) +
-          notice("시연 접수이며 실제 기관에는 전달되지 않습니다.") +
           box(
             row("문의번호", esc(sent.id)) +
               row(
@@ -254,13 +249,7 @@ export function createBusinessScreens(ctx) {
                 sent.kind === "support" ? "지원사업 문의" : "고용 문의",
               ) +
               (sent.talentId ? row("관심 인재", esc(sent.talentId)) : "") +
-              row("진행 상태", badge(sent.status)) +
-              row("기업·기관명", esc(sent.company)) +
-              row("담당자명", esc(sent.contactName)) +
-              row("전화번호", esc(sent.phone)) +
-              row("이메일", esc(sent.email || "미입력")) +
-              row("필요한 업무·근무조건", esc(sent.body)) +
-              row("고용지원사업 상담", sent.support ? "희망" : "희망하지 않음"),
+              row("진행 상태", badge(sent.status)),
           ) +
           actions(
             go("인재풀로", "BUS-01", "primary"),
@@ -276,17 +265,22 @@ export function createBusinessScreens(ctx) {
         );
       const talentInquiry = !!s.inquiryTalent;
       return (
-        intro(
-          talentInquiry ? "고용 문의" : "지원사업 문의",
-          "문의 내용은 담당 중개기관에 전달됩니다.",
-        ) +
+        intro(talentInquiry ? "고용 문의" : "지원사업 문의") +
         talentSummary(s.inquiryTalent) +
         box(
-          "<h3>문의 담당자 정보</h3><p>계정에 등록된 정보를 사용합니다. 따로 입력하지 않아도 됩니다.</p>" +
-            row("기업·기관명", esc(m.company)) +
-            row("담당자명", esc(m.name)) +
-            row("전화번호", esc(m.phone)) +
-            row("이메일", esc(m.email || "미등록")),
+          '<h3>문의 담당자 정보</h3><dl class="inquiry-account-details">' +
+            [
+              ["기업·기관명", m.company],
+              ["담당자명", m.name],
+              ["전화번호", m.phone],
+              ["이메일", m.email || "미등록"],
+            ]
+              .map(
+                ([label, value]) =>
+                  `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`,
+              )
+              .join("") +
+            "</dl>",
         ) +
         area(
           talentInquiry
@@ -302,9 +296,6 @@ export function createBusinessScreens(ctx) {
               !!v["support-request"],
             )
           : "") +
-        box(
-          "<h3>고용지원사업 안내</h3><p>근무 형태와 기업의 채용 여건에 맞춰 담당 기관이 대상 요건·모집 시기·참여 절차를 확인해 안내합니다.</p>",
-        ) +
         check(
           "[필수] 문의 대응을 위한 연락처 수집·이용에 동의합니다",
           "inquiry-consent",
@@ -328,7 +319,7 @@ export function createBusinessScreens(ctx) {
           action("다른 번호로 인증", "auth-change-phone", "quiet"),
         "soft",
       );
-    return `<div class="auth-methods">${field("휴대전화 번호", "phone", d.phone || a.phone, "tel")}${action(a.sentAt ? "인증번호 다시 받기" : "인증번호 받기", "auth-send-code", a.sentAt ? "" : "primary")}${a.sentAt ? field("인증번호 6자리", "otp") + '<small data-auth-timer="business">3분 이내에 입력해 주세요.</small>' + notice("화면 확인용 인증번호: 123456 · 실제 문자는 발송하지 않습니다.") + actions(action(id === "BUS-JOIN" ? "본인 인증 확인" : "로그인하기", "auth-verify-code", "primary")) : ""}<p class="error" role="alert" id="auth-error"></p></div>`;
+    return `<div class="auth-methods">${field("휴대전화 번호", "phone", d.phone || a.phone, "tel")}${action(a.sentAt ? "인증번호 다시 받기" : "인증번호 받기", "auth-send-code", a.sentAt ? "" : "primary")}${a.sentAt ? field("인증번호 6자리", "otp") + '<small data-auth-timer="business">3분 이내에 입력해 주세요.</small>' + actions(action(id === "BUS-JOIN" ? "본인 인증 확인" : "로그인하기", "auth-verify-code", "primary")) : ""}<p class="error" role="alert" id="auth-error"></p></div>`;
   }
   function authContent(id) {
     const s = state(),
@@ -445,7 +436,7 @@ export function createBusinessScreens(ctx) {
         failures: 0,
       });
       render();
-      toast("화면 확인용 인증번호는 123456입니다.");
+      toast("인증번호를 입력해 주세요.");
     } else if (name === "auth-verify-code") {
       if (!a.sentAt || Date.now() - a.sentAt > 180000)
         invalidateCode("인증번호가 만료되었습니다. 다시 받아주세요.");

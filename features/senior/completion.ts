@@ -1,36 +1,28 @@
-import { createAgencyWorkspace } from "../org-workspace/workspace-engine.mjs";
-import { SENIOR_STORAGE_KEY } from "../org-workspace/profile-history.mjs";
+import { profileQuestions, questionVisible, answered } from "./questions.ts";
+import { resumeAnswers } from "./interview-queue.ts";
 import type { SeniorData } from "./store";
-// Both audiences use the wireframe's same required-row rules. The evaluator
-// uses an isolated storage adapter and never writes to browser storage.
+
+// Senior progress counts interview answers, independently of agency paperwork.
 export function completion(
   data: SeniorData,
-  organizationState?: object | null,
+  _organizationState?: object | null,
 ) {
-  const app = createAgencyWorkspace(null, {
-    profileOnly: true,
-    savedState: organizationState
-      ? structuredClone(organizationState)
-      : undefined,
-    storage: {
-      getItem: (key: string) =>
-        key === SENIOR_STORAGE_KEY
-          ? JSON.stringify({ ...data, interviewSaved: true })
-          : null,
-      setItem() {},
-    },
-  });
-  const result = app.profileProgress();
+  void _organizationState; // Retained for existing callers; agency state does not affect this rate.
+  const answers = resumeAnswers(data.answers, data.draft);
+  const required = profileQuestions.filter(
+    (q) => q.required && questionVisible(q, answers),
+  );
+  const missing = required.filter((q) => !answered(answers[q.code]));
+  const total = required.length;
+  const done = total - missing.length;
   return {
-    ...result,
-    completed: result.done,
-    percent: result.total
-      ? Math.round((result.done / result.total) * 100)
-      : 100,
-    institutionPending: result.missing.some(
-      (row: { owner: string }) =>
-        row.owner === "agency" || row.owner === "document",
-    ),
+    done,
+    completed: done,
+    total,
+    missing,
+    complete: missing.length === 0,
+    percent: total ? Math.round((done / total) * 100) : 100,
+    institutionPending: false,
   };
 }
 export function canAccept(status: string | undefined, checked: boolean) {

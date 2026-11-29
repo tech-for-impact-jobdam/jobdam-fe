@@ -471,3 +471,37 @@
   font-weight: 700;
   padding: 0 8px;
 }
+
+/* Use the wireframe's unboxed field and solid selected radio option. */
+.filters {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.filters legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 19px;
+}
+.filterChoice {
+  min-height: 64px;
+  padding: 16px 18px;
+  border: 1px solid #aab8ac;
+  border-radius: 8px;
+  margin: 0 0 12px;
+}
+.filterChoice:has(input:checked) {
+  background: #31594a;
+  color: #fff;
+  border-color: #31594a;
+  box-shadow: none;
+}
+.filterChoice input {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  accent-color: #31594a;
+}
+.filterChoice:has(input:checked) input {
+  accent-color: white;
+}

@@ -56,35 +56,33 @@ test("아니오와 없음은 미응답과 구분한다", () => {
   assert.equal(answered("  "), false);
   assert.equal(answered([]), false);
 });
-test("필수정보는 기관과 같은 32행 기준으로 계산하며 서류·행정정보 없이 100%가 되지 않는다", async () => {
-  const emptyData = {};
+test("필수 질문만 답하면 서류·행정정보와 선택 응답 없이도 100%다", async () => {
   const { profileQuestions } = await import("./questions.ts");
-  const { createAgencyWorkspace } =
-    await import("../org-workspace/workspace-engine.mjs");
-  const data = {
-    ...emptyData,
-    phone: "01000000000",
-    answers: Object.fromEntries(
-      profileQuestions.map((q) => [
+  const answers = Object.fromEntries(
+    profileQuestions
+      .filter((q) => q.required)
+      .map((q) => [
         q.code,
         q.type === "multi"
           ? [q.options?.[0] || "없음"]
           : q.options?.[0] || "확인",
       ]),
-    ),
-    experiences: [],
-    termsAt: "2026-11-25",
-    interviewSaved: true,
-    profileHistory: [],
-  };
-  const progress = completion(data);
-  assert.equal(progress.total, 32);
-  assert.ok(progress.percent < 100);
-  assert.equal(progress.institutionPending, true);
-  const state = createAgencyWorkspace(null).getState();
-  const before = JSON.stringify(state);
-  completion(data, state);
-  assert.equal(JSON.stringify(state), before);
+  );
+  const data = { answers, draft: null };
+  assert.equal(completion(data).percent, 100);
+  assert.equal(completion(data, {}).complete, true);
+  const missing = { ...answers };
+  delete missing.name;
+  assert.ok(completion({ answers: missing, draft: null }).percent < 100);
+  assert.equal(
+    completion({ answers: missing, draft: { name: "확인" } }).percent,
+    100,
+  );
+  assert.equal(
+    completion({ answers: missing, draft: { education_level: "고졸" } })
+      .percent,
+    completion({ answers: missing, draft: null }).percent,
+  );
 });
 test("대기 중 제안은 근무조건 확인 후에만 수락할 수 있다", () => {
   assert.equal(canAccept("PENDING", false), false);
@@ -188,4 +186,52 @@ test("완성하기는 저장/초안 응답을 건너뛰고 미응답 필수 질�
   );
   merged.optional = "추가 답변";
   assert.deepEqual(pendingInterviewSteps(steps, merged, true), []);
+});
+
+test("deadlines use the end of a Korean calendar day and reject invalid dates", async () => {
+  const { seniorDeadline } = await import("./deadline.ts");
+  const deadline = seniorDeadline(
+    "2026-11-29",
+    Date.parse("2026-11-29T14:59:59Z"),
+  );
+  assert.equal(deadline.value, "2026-11-29T14:59:59.999Z");
+  assert.equal(deadline.expired, false);
+  assert.equal(
+    seniorDeadline("2026-11-29", Date.parse("2026-11-29T15:00:00Z")).expired,
+    true,
+  );
+  assert.equal(
+    seniorDeadline("2026-11-29T09:00").value,
+    "2026-11-29T00:00:00.000Z",
+  );
+  for (const invalid of [
+    undefined,
+    "",
+    "2026-02-30",
+    "1999999-11-28",
+    "invalid",
+  ])
+    assert.equal(seniorDeadline(invalid), null);
+});
+
+test("declining profile publication saves interview answers privately; agreeing records consent separately", async () => {
+  const { interviewCommit } = await import("./interview-save.ts");
+  const original = {
+    answers: { name: "이전 답변" },
+    consentHistory: [],
+    publicShared: true,
+    publicFields: ["업무 역량"],
+  };
+  const answers = { name: "새 답변", story_2: "맡아 한 일" };
+  const privateSave = interviewCommit(original, answers, false);
+  assert.deepEqual(privateSave.answers, answers);
+  assert.equal(privateSave.interviewSaved, true);
+  assert.equal(privateSave.publicShared, false);
+  assert.deepEqual(privateSave.publicFields, []);
+  assert.equal(privateSave.consentHistory[0].subject, "프로필 공개 범위");
+  const sharedSave = interviewCommit(original, answers, true);
+  assert.equal(sharedSave.publicShared, true);
+  assert.equal(sharedSave.publicFields.length, 3);
+  assert.equal(original.consentHistory.length, 0);
+  assert.equal(original.answers.name, "이전 답변");
 });

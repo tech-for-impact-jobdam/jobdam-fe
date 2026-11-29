@@ -30,6 +30,10 @@ export default async function Page({
             <dd>{job.region}</dd>
           </div>
           <div>
+            <dt>근무장소</dt>
+            <dd>{job.workplace}</dd>
+          </div>
+          <div>
             <dt>요일·시간</dt>
             <dd>{job.schedule}</dd>
           </div>
