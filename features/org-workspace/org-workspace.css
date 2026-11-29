@@ -1569,3 +1569,8 @@
 .inquiry-account-details {
   grid-template-columns: 1fr;
 }
+
+.org-workspace .match-pending-exclusions {
+  border-color: #dccba5;
+  background: #fffdf7;
+}

@@ -1,0 +1,288 @@
+"use client";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  useService,
+  useMutation,
+  service,
+  LoadState,
+  ServiceError,
+  label,
+} from "./client";
+import { ContractInput, type InputSchema } from "./profile-fields";
+import { experiencePatch } from "./profile-model";
+import type { ProfileData, ProfileInputs } from "./profile-contracts";
+import metadata from "./profile-metadata.json";
+import s from "../senior/senior.module.css";
+type Experience = ProfileData["experiences"]["experiences"][number];
+type Kind = Experience["experienceType"];
+const kinds: Record<Kind, string> = {
+  CAREER: "경력",
+  LIFE: "생활 경험",
+  EDUCATION: "교육",
+  LICENSE: "자격·면허",
+};
+const fields: Record<string, string> = {
+  title: "일·역할 또는 교육·자격 이름",
+  organizationName: "기관·회사 이름",
+  periodRange: "경험 기간",
+  acquiredYear: "취득연도",
+  periodNote: "교육기간·이수시간",
+  description: "직접 하신 일과 내용",
+  skills: "할 수 있는 일",
+  categoryItemCode: "관련 업무",
+};
+export function ApiExperience() {
+  const [kind, setKind] = useState<Kind>("CAREER"),
+    query = useService("experiences", { query: { type: kind } });
+  return (
+    <>
+      <h1>경력·경험</h1>
+      <div className={s.tabs} role="tablist" aria-label="경험 종류">
+        {Object.entries(kinds).map(([key, name]) => (
+          <button
+            role="tab"
+            key={key}
+            aria-selected={kind === key}
+            onClick={() => setKind(key as Kind)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <LoadState {...query} retry={query.refresh} />
+      {query.data && (
+        <ExperienceList
+          key={kind}
+          kind={kind}
+          items={query.data.experiences}
+          refresh={query.refresh}
+        />
+      )}
+      <Link href="/senior/profile" className={s.textButton}>
+        내 정보로
+      </Link>
+    </>
+  );
+}
+function ExperienceList({
+  kind,
+  items,
+  refresh,
+}: {
+  kind: Kind;
+  items: Experience[];
+  refresh: () => void;
+}) {
+  const [editor, setEditor] = useState<Experience | null | undefined>(
+      undefined,
+    ),
+    [remove, setRemove] = useState<Experience | null>(null),
+    m = useMutation(),
+    router = useRouter(),
+    dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      {items.length ? (
+        items.map((item) => (
+          <section className={s.card} key={item.id}>
+            <h2>{item.title}</h2>
+            {item.organizationName && <p>{item.organizationName}</p>}
+            {item.description && <p>{item.description}</p>}
+            {item.skills && <p>{item.skills}</p>}
+            <p className={s.muted}>
+              {label(item.source)}
+              {item.acquiredYear ? " · " + item.acquiredYear + "년" : ""}
+            </p>
+            {item.hasFile && <p>증빙 사진 열기는 아직 준비 중이에요.</p>}
+            <div className={s.nav}>
+              <button
+                className={s.secondary}
+                disabled={m.pending}
+                onClick={() => setEditor(item)}
+              >
+                수정하기
+              </button>
+              <button
+                className={s.secondary}
+                disabled={m.pending}
+                onClick={() => {
+                  setRemove(item);
+                  dialog.current?.showModal();
+                }}
+              >
+                삭제하기
+              </button>
+            </div>
+          </section>
+        ))
+      ) : (
+        <p>등록한 {kinds[kind]}이 없어요.</p>
+      )}
+      {editor === undefined ? (
+        <button className={s.button} onClick={() => setEditor(null)}>
+          {kinds[kind]} 추가하기
+        </button>
+      ) : (
+        <ExperienceEditor
+          key={editor?.id ?? "new"}
+          kind={kind}
+          item={editor}
+          onClose={() => setEditor(undefined)}
+          refresh={() => {
+            setEditor(undefined);
+            refresh();
+            router.refresh();
+          }}
+        />
+      )}
+      <dialog ref={dialog} className={s.dialog}>
+        <h2>이 내용을 삭제할까요?</h2>
+        <p>{remove?.title}</p>
+        <div className={s.nav}>
+          <button
+            className={s.secondary}
+            disabled={m.pending}
+            onClick={() => dialog.current?.close()}
+          >
+            아니오
+          </button>
+          <button
+            className={s.button}
+            disabled={m.pending}
+            onClick={() =>
+              m.run(async () => {
+                if (!remove) return;
+                await service("deleteExperience", {
+                  params: { id: remove.id },
+                });
+                dialog.current?.close();
+                setRemove(null);
+                refresh();
+                router.refresh();
+              })
+            }
+          >
+            삭제
+          </button>
+        </div>
+        {m.message && <p role="alert">{m.message}</p>}
+      </dialog>
+    </>
+  );
+}
+function ExperienceEditor({
+  kind,
+  item,
+  onClose,
+  refresh,
+}: {
+  kind: Kind;
+  item: Experience | null;
+  onClose: () => void;
+  refresh: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, unknown>>(item ?? {}),
+    m = useMutation(),
+    [uncertain, setUncertain] = useState(false);
+  const names = Object.keys(fields).filter(
+    (k) =>
+      (k !== "periodRange" || ["CAREER", "LIFE"].includes(kind)) &&
+      (k !== "acquiredYear" || ["EDUCATION", "LICENSE"].includes(kind)) &&
+      (k !== "periodNote" || kind === "EDUCATION"),
+  );
+  return (
+    <form
+      className={s.card}
+      onSubmit={(e) => {
+        e.preventDefault();
+        m.run(async () => {
+          if (!String(values.title ?? "").trim())
+            throw Error("이름을 입력해 주세요.");
+          const body = Object.fromEntries(
+            names
+              .filter((k) => Object.hasOwn(values, k))
+              .map((k) => [k, values[k]]),
+          );
+          try {
+            if (item) {
+              const patch = experiencePatch(body, item);
+              if (Object.keys(patch).length)
+                await service("saveExperience", {
+                  params: { id: item.id },
+                  body: patch,
+                });
+            } else
+              await service("createExperiences", {
+                body: {
+                  experiences: [
+                    {
+                      ...body,
+                      title: String(values.title).trim(),
+                      experienceType: kind,
+                      source: "SELF",
+                    } as ProfileInputs["createExperiences"]["body"]["experiences"][number],
+                  ],
+                },
+              });
+          } catch (error) {
+            if (!item && error instanceof ServiceError && error.status >= 500) {
+              setUncertain(true);
+            }
+            throw error;
+          }
+          refresh();
+        });
+      }}
+    >
+      <h2>
+        {kinds[kind]} {item ? "수정" : "추가"}
+      </h2>
+      <fieldset disabled={m.pending || uncertain}>
+        {names.map((name) => (
+          <ContractInput
+            key={name}
+            name={name}
+            title={fields[name]}
+            schema={
+              metadata.experience[
+                name as keyof typeof metadata.experience
+              ] as InputSchema
+            }
+            value={values[name]}
+            required={name === "title"}
+            onChange={(v) => setValues((old) => ({ ...old, [name]: v }))}
+          />
+        ))}
+      </fieldset>
+      <button className={s.button} disabled={m.pending || uncertain}>
+        저장
+      </button>
+      <button
+        className={s.secondary}
+        type="button"
+        disabled={m.pending}
+        onClick={onClose}
+      >
+        취소
+      </button>
+      {uncertain && (
+        <>
+          <p role="alert">
+            저장 결과를 확인하지 못했어요. 중복 등록을 피하려면 목록을 먼저
+            확인해 주세요.
+          </p>
+          <button className={s.secondary} type="button" onClick={refresh}>
+            목록 다시 확인
+          </button>
+        </>
+      )}
+      {m.message && (
+        <p role="alert" className={s.error}>
+          {m.message}
+        </p>
+      )}
+    </form>
+  );
+}

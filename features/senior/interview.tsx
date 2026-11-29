@@ -1,4 +1,6 @@
 "use client";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiInterview } from "../service-api/profile-interview";
 import { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -65,6 +67,9 @@ steps.push(
     .map((question, i) => ({ question, stage: 12 + i })),
 );
 export function Interview() {
+  return useSeniorAuth().mode === "api" ? <ApiInterview /> : <DemoInterview />;
+}
+function DemoInterview() {
   const { bfcacheId, push } = useRouter();
   const store = useSenior();
   const [saveError, setSaveError] = useState("");

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSenior } from "./store";
 import { remainingQuestions } from "./questions";
 import { DeadlineNotice } from "./deadline-notice";
+import { publishedOutcome } from "./home-outcome";
 import { completion } from "./completion";
 import { Assignment } from "./assignment";
 import { seniorJobs } from "./jobs-data";
@@ -22,12 +23,16 @@ function DemoHome() {
       </p>
     );
   const d = store.data,
+    outcome = publishedOutcome(store.organizationState, d.phone),
     progress = completion(d, store.organizationState),
-    state = ["incomplete", "ready"].includes(d.homeState)
-      ? progress.complete
-        ? "ready"
-        : "incomplete"
-      : d.homeState;
+    state =
+      outcome && !["PENDING", "ACCEPTED"].includes(d.proposal?.status || "")
+        ? "unassigned"
+        : ["incomplete", "ready"].includes(d.homeState)
+          ? progress.complete
+            ? "ready"
+            : "incomplete"
+          : d.homeState;
   const additional = remainingQuestions(d.answers);
   const allComplete = progress.complete && !additional.length;
   const name = d.answers.name;
@@ -129,24 +134,42 @@ function DemoHome() {
       ) : state === "unassigned" ? (
         <section className={`${s.card} ${s.highlight}`}>
           <p className={s.eyebrow}>이번 회차 미배정</p>
-          <h2>현재 적합한 일자리가 없습니다</h2>
-          <p>
-            이번 배정에서는
-            <br />
-            일자리를 연결하지 못했어요.
-          </p>
-          <p>
-            추후 재배정 과정에서
-            <br />
-            알맞은 일자리가 생기면
-            <br />
-            배정받을 수 있어요.
-          </p>
-          <p className={s.muted}>
-            일자리 조건과 남은 정원에 따라
-            <br />
-            배정 여부가 달라질 수 있어요.
-          </p>
+          {outcome?.reasonCode === "NO_LONGER_WILLING" ? (
+            <>
+              <h2>참여 의사를 철회하셨어요</h2>
+              <p>
+                참여 의사를 철회하여
+                <br />
+                이번 배정에서 제외되었어요.
+              </p>
+              <p className={s.muted}>
+                다시 참여하려면
+                <br />
+                담당 기관에 문의해 주세요.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2>현재 적합한 일자리가 없습니다</h2>
+              <p>
+                이번 배정에서는
+                <br />
+                일자리를 연결하지 못했어요.
+              </p>
+              <p>
+                추후 재배정 과정에서
+                <br />
+                알맞은 일자리가 생기면
+                <br />
+                배정받을 수 있어요.
+              </p>
+              <p className={s.muted}>
+                일자리 조건과 남은 정원에 따라
+                <br />
+                배정 여부가 달라질 수 있어요.
+              </p>
+            </>
+          )}
           <Link className={s.textButton} href="/senior/profile">
             내 프로필 보기
           </Link>

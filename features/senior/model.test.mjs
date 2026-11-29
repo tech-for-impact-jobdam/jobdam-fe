@@ -235,3 +235,23 @@ test("declining profile publication saves interview answers privately; agreeing 
   assert.equal(original.consentHistory.length, 0);
   assert.equal(original.answers.name, "이전 답변");
 });
+
+test("published withdrawal is account-specific and ignores provisional matching results", async () => {
+  const { publishedOutcome } = await import("./home-outcome.ts");
+  const org = {
+    profiles: { "S-SELF": { values: { phone: "01012341234" } } },
+    matchResults: [{ seniorId: "S-SELF", reasonCode: "NO_LONGER_WILLING" }],
+  };
+  assert.equal(publishedOutcome(org, "01012341234"), null);
+  org.profiles["S-SELF"].assignmentOutcome = {
+    status: "unassigned",
+    accountPhone: "01012341234",
+    reasonCode: "NO_LONGER_WILLING",
+  };
+  assert.equal(
+    publishedOutcome(org, "010-1234-1234").reasonCode,
+    "NO_LONGER_WILLING",
+  );
+  assert.equal(publishedOutcome(org, "01099999999"), null);
+  assert.equal(publishedOutcome(org, ""), null);
+});

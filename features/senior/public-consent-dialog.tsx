@@ -5,20 +5,27 @@ export function PublicConsentDialog({
   dialog,
   onDecision,
   error,
+  busy = false,
 }: {
   dialog: RefObject<HTMLDialogElement | null>;
   onDecision: (shared: boolean) => void;
   error?: string;
+  busy?: boolean;
 }) {
   return (
     <dialog
       ref={dialog}
       className={`${s.dialog} ${s.publicConsentDialog}`}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
+      aria-busy={busy}
       aria-labelledby="interview-public-title"
     >
       <button
         type="button"
         className={s.dialogClose}
+        disabled={busy}
         aria-label="질문으로 돌아가기"
         onClick={() => dialog.current?.close()}
       >
@@ -43,10 +50,18 @@ export function PublicConsentDialog({
         </p>
       )}
       <div className={s.nav}>
-        <button className={s.secondary} onClick={() => onDecision(false)}>
+        <button
+          disabled={busy}
+          className={s.secondary}
+          onClick={() => onDecision(false)}
+        >
           동의안함
         </button>
-        <button className={s.button} onClick={() => onDecision(true)}>
+        <button
+          disabled={busy}
+          className={s.button}
+          onClick={() => onDecision(true)}
+        >
           동의함
         </button>
       </div>

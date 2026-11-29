@@ -20,6 +20,253 @@ export const ORG_ROUTES = {
 };
 // The React host owns routing and lifetime. All queries/listeners stay inside its root.
 export function createAgencyWorkspace(root, options = {}) {
+  function matchingFingerprintExclusions(flow) {
+    try {
+      const exclusions = JSON.parse(flow.fingerprint).exclusions;
+      if (!Array.isArray(exclusions)) return null;
+      bindMatchingFlowWithdrawalAccounts(flow, exclusions);
+      return exclusions;
+    } catch {
+      return null;
+    }
+  }
+  function matchingExclusionAccountPhone() {
+    return String(
+      state.seniorAccountPhone || state.profiles[SELF_ID]?.values.phone || "",
+    ).replace(/\D/g, "");
+  }
+  function bindMatchingFlowWithdrawalAccounts(
+    flow,
+    extraRecords = [],
+    phone = matchingExclusionAccountPhone(),
+  ) {
+    const missing = [
+      ...(flow.exclusions || []),
+      ...(flow.appliedExclusions || []),
+      ...extraRecords,
+    ].filter(
+      (record) =>
+        record.seniorId === SELF_ID &&
+        record.category === "NO_LONGER_WILLING" &&
+        !record.accountPhone,
+    );
+    if (!missing.length) return;
+    let originalPhone = "";
+    try {
+      originalPhone =
+        JSON.parse(flow.fingerprint).profiles?.find(
+          (profile) => profile?.id === SELF_ID,
+        )?.values.phone || "";
+    } catch {}
+    const owner = String(originalPhone || phone || "").replace(/\D/g, "");
+    if (!owner) return;
+    for (const record of missing) record.accountPhone = owner;
+  }
+  function matchingExclusionFlows() {
+    const active = state.matchingFlow,
+      others = Object.entries(state.matchingByType || {})
+        .filter(([type]) => type !== active?.type)
+        .map(([, entry]) => entry.flow)
+        .filter(Boolean);
+    return active ? [active, ...others] : others;
+  }
+  function bindMatchingWithdrawalAccounts(
+    phone = matchingExclusionAccountPhone(),
+  ) {
+    for (const flow of matchingExclusionFlows()) {
+      ensureMatchingExclusionSnapshot(flow);
+      bindMatchingFlowWithdrawalAccounts(flow, [], phone);
+    }
+  }
+  function matchingExclusionAppliesToProfile(
+    record,
+    profileOrId = record.seniorId,
+  ) {
+    const id = typeof profileOrId === "string" ? profileOrId : profileOrId?.id;
+    if (record.seniorId !== id) return false;
+    if (id !== SELF_ID) return true;
+    if (record.accountPhone)
+      return record.accountPhone === matchingExclusionAccountPhone();
+    return record.category !== "NO_LONGER_WILLING";
+  }
+  function ensureMatchingExclusionSnapshot(flow) {
+    // Older saved plans already contain the exclusions used for their last
+    // calculation in the fingerprint. Never migrate the editable pending list.
+    if (!Array.isArray(flow.appliedExclusions))
+      flow.appliedExclusions = clone(
+        ["result", "approved", "offered"].includes(flow.stage)
+          ? matchingFingerprintExclusions(flow) || []
+          : [],
+      );
+    bindMatchingFlowWithdrawalAccounts(flow);
+  }
+  function matchingAppliedExclusions(flow = matchingFlow()) {
+    ensureMatchingExclusionSnapshot(flow);
+    return flow.appliedExclusions.filter((record) =>
+      matchingExclusionAppliesToProfile(record),
+    );
+  }
+  function matchingWithdrawalRecords(seniorId, usePending = false) {
+    const active = state.matchingFlow;
+    return matchingExclusionFlows().flatMap((flow) => {
+      ensureMatchingExclusionSnapshot(flow);
+      return (
+        usePending && flow === active
+          ? flow.exclusions || []
+          : matchingAppliedExclusions(flow)
+      ).filter(
+        (record) =>
+          record.seniorId === seniorId &&
+          record.category === "NO_LONGER_WILLING" &&
+          matchingExclusionAppliesToProfile(record, seniorId),
+      );
+    });
+  }
+  function matchingParticipationWithdrawn(profileOrId) {
+    return (
+      matchingWithdrawalRecords(
+        typeof profileOrId === "string" ? profileOrId : profileOrId?.id,
+      ).length > 0
+    );
+  }
+  function matchingCalculationWithdrawal(seniorId) {
+    return matchingWithdrawalRecords(seniorId, true).length > 0;
+  }
+  function matchingExclusionKey(record) {
+    return JSON.stringify([
+      record.seniorId,
+      record.jobId,
+      ...(record.seniorId === SELF_ID && record.accountPhone
+        ? [record.accountPhone]
+        : []),
+    ]);
+  }
+  function matchingExclusionValue(record) {
+    return JSON.stringify([
+      record.category,
+      String(record.reason || "").trim(),
+    ]);
+  }
+  function matchingExclusionChanges(flow = matchingFlow()) {
+    const applied = matchingAppliedExclusions(flow),
+      current = flow.exclusions || [];
+    const previous = new Map(
+      applied.map((record, appliedIndex) => [
+        matchingExclusionKey(record),
+        { record, appliedIndex },
+      ]),
+    );
+    const next = new Set(
+        current
+          .filter((record) => matchingExclusionAppliesToProfile(record))
+          .map(matchingExclusionKey),
+      ),
+      added = [],
+      removed = [],
+      updated = [];
+    current.forEach((record, index) => {
+      if (!matchingExclusionAppliesToProfile(record)) return;
+      const old = previous.get(matchingExclusionKey(record));
+      if (!old) added.push({ ...record, index });
+      else if (
+        matchingExclusionValue(record) !== matchingExclusionValue(old.record)
+      )
+        updated.push({
+          ...record,
+          index,
+          appliedIndex: old.appliedIndex,
+          previous: clone(old.record),
+        });
+    });
+    applied.forEach((record, appliedIndex) => {
+      if (!next.has(matchingExclusionKey(record)))
+        removed.push({ ...record, appliedIndex });
+    });
+    return { added, removed, updated };
+  }
+  function matchingExclusionsEquivalent(left, right) {
+    const normalized = (records) =>
+      records
+        .map((record) => [
+          matchingExclusionKey(record),
+          matchingExclusionValue(record),
+        ])
+        .sort((a, b) => a[0].localeCompare(b[0]));
+    return (
+      JSON.stringify(normalized(left)) === JSON.stringify(normalized(right))
+    );
+  }
+  function matchingCalculationParticipant(p) {
+    return (
+      !!p &&
+      !matchingProfileExclusion(p, false) &&
+      participationType(p) === matchingType() &&
+      !activeProposal(p.id)
+    );
+  }
+  function matchingAppliedPairExclusion(seniorId, jobId) {
+    return matchingAppliedExclusions().find(
+      (e) => e.seniorId === seniorId && e.jobId === jobId,
+    );
+  }
+  function matchingPairExclusionChange(seniorId, jobId) {
+    const changes = matchingExclusionChanges();
+    for (const [kind, records] of Object.entries(changes))
+      if (records.some((e) => e.seniorId === seniorId && e.jobId === jobId))
+        return kind;
+    return "";
+  }
+  function matchingExclusionAction(command, e) {
+    return (
+      command +
+      ":" +
+      encodeURIComponent(e.seniorId) +
+      ":" +
+      encodeURIComponent(e.jobId)
+    );
+  }
+  function matchingPendingExclusions() {
+    const changes = matchingExclusionChanges(),
+      records = Object.entries(changes).flatMap(([kind, items]) =>
+        items.map((item) => ({ ...item, kind })),
+      );
+    if (!records.length) return "";
+    const d = state.drafts["ORG-07"] || {},
+      page = matchPage(records, d["match-pending-exclusion-page"]);
+    const rows = page.items.map((e) => [
+      esc(state.profiles[e.seniorId]?.values.name || e.seniorId) +
+        " → " +
+        esc(state.jobs.find((job) => job.id === e.jobId)?.title || e.jobId),
+      badge(
+        e.kind === "removed"
+          ? "제외 해제 예정"
+          : e.kind === "updated"
+            ? "제외 사유 변경 예정"
+            : "제외 예정",
+        "warn",
+      ),
+      esc(matchingExclusionText(e)),
+      action(
+        e.kind === "removed"
+          ? "해제 취소"
+          : e.kind === "updated"
+            ? "변경 취소"
+            : "제외 취소",
+        matchingExclusionAction(
+          e.kind === "added" ? "restoreMatchPair" : "cancelRestoreMatchPair",
+          e,
+        ),
+      ),
+    ]);
+    return (
+      '<section class="box match-pending-exclusions" id="match-pending-exclusions" tabindex="-1"><div class="match-section-head"><h3>제외 변경사항</h3>' +
+      badge("재계산 대기 " + records.length + "건", "warn") +
+      '</div><p class="muted">전체 재계산 후 미배정·제외 현황에 반영됩니다.</p>' +
+      table(["조합", "변경 예정", "사유", "변경"], rows) +
+      matchPager(page, "matchPendingExclusionPage", "건", "제외 변경사항") +
+      "</section>"
+    );
+  }
   const MATCH_EXCLUSION_REASONS = {
     WORK_CONTENT: "업무 내용",
     COMMUTE: "출퇴근",
@@ -71,20 +318,39 @@ export function createAgencyWorkspace(root, options = {}) {
   function markMatchingExclusionsChanged() {
     const f = matchingFlow();
     if (!["checked", "result", "approved"].includes(f.stage)) return false;
-    f.exclusionsPending = true;
+    const baseline = matchingFingerprintExclusions(f);
+    f.exclusionsPending =
+      !baseline || !matchingExclusionsEquivalent(f.exclusions, baseline);
     f.planConfirmed = false;
+    // Undoing all pending edits restores the exact fingerprint, including the
+    // original order and timestamps, without hiding other changed inputs.
+    if (!f.exclusionsPending) f.exclusions = clone(baseline);
     if (f.stage === "approved") f.stage = "result";
     return true;
   }
   function matchingPairExclusion(seniorId, jobId) {
     return matchingFlow().exclusions.find(
-      (e) => e.seniorId === seniorId && e.jobId === jobId,
+      (e) =>
+        e.seniorId === seniorId &&
+        e.jobId === jobId &&
+        matchingExclusionAppliesToProfile(e),
     );
   }
   function matchingCandidateBadge(c) {
-    return matchingPairExclusion(c.seniorId, c.jobId)
-      ? badge("제외됨", "warn")
-      : matchBadge(c.status);
+    const change = matchingPairExclusionChange(c.seniorId, c.jobId);
+    return change
+      ? matchBadge(c.status) +
+          badge(
+            change === "removed"
+              ? "제외 해제 예정"
+              : change === "updated"
+                ? "제외 사유 변경 예정"
+                : "제외 예정",
+            "warn",
+          )
+      : matchingAppliedPairExclusion(c.seniorId, c.jobId)
+        ? badge("제외됨", "warn")
+        : matchBadge(c.status);
   }
   function matchingResultReason(result, overview = matchingOverview()) {
     const exclusions = overview.exclusionReasonsBySenior.get(result?.seniorId);
@@ -92,9 +358,7 @@ export function createAgencyWorkspace(root, options = {}) {
       ? exclusions
           .map(
             (exclusion) =>
-              matchJobName(exclusion.jobId) +
-              " · " +
-              matchingExclusionText(exclusion),
+              matchJobName(exclusion.jobId) + " · " + exclusion.reason,
           )
           .join(" / ")
       : result?.reason ||
@@ -420,6 +684,7 @@ export function createAgencyWorkspace(root, options = {}) {
       jobIds: [],
       candidates: [],
       exclusions: [],
+      appliedExclusions: [],
       exclusionsPending: false,
       planConfirmed: false,
       deadline: "",
@@ -471,8 +736,10 @@ export function createAgencyWorkspace(root, options = {}) {
   function matchingProfileComplete(p) {
     return !!p && profileProgress(matchingRequiredProfile(p)).complete;
   }
-  function matchingProfileExclusion(p) {
+  function matchingProfileExclusion(p, includeWithdrawal = true) {
     if (!p) return "시니어 정보 없음";
+    if (includeWithdrawal && matchingParticipationWithdrawn(p))
+      return "참여 의사 철회";
     if (!matchingProfileComplete(p)) return "필수정보 미완성";
     if (!participationType(p)) return "참여 가능 유형 미지정";
     if (p.agency.eligibility !== "충족" || p.agency.selection !== "선발")
@@ -730,17 +997,20 @@ export function createAgencyWorkspace(root, options = {}) {
           )
           .map((condition) => ({ jobId: c.jobId, reason: condition.detail })),
       );
-      const reason = activeProposal(r.seniorId)
-        ? "protected"
-        : !p || selectionScore(p) === null
-          ? "selection"
-          : exclusions.length
-            ? "excluded"
-            : candidates.some((c) => c.status === "FEASIBLE")
-              ? "capacity"
-              : candidates.length
-                ? "conditions"
-                : "no-candidates";
+      const reason =
+        r.reasonCode === "NO_LONGER_WILLING"
+          ? "conditions"
+          : activeProposal(r.seniorId)
+            ? "protected"
+            : !p || selectionScore(p) === null
+              ? "selection"
+              : exclusions.length
+                ? "excluded"
+                : candidates.some((c) => c.status === "FEASIBLE")
+                  ? "capacity"
+                  : candidates.length
+                    ? "conditions"
+                    : "no-candidates";
       if (reason === "excluded")
         exclusionReasonsBySenior.set(r.seniorId, exclusions);
       reasonBySenior.set(r.seniorId, reason);
@@ -1064,9 +1334,10 @@ export function createAgencyWorkspace(root, options = {}) {
             senior,
             esc(matchJobName(r.jobId)),
             r.score === null ? "미평가" : r.score + " / 100",
-            matchingPairExclusion(r.seniorId, r.jobId)
-              ? badge("제외됨 · 재계산 필요", "warn")
-              : badge("가배정"),
+            badge("가배정") +
+              (matchingPairExclusionChange(r.seniorId, r.jobId) === "added"
+                ? "<br>" + badge("제외 예정", "warn")
+                : ""),
             action("가배정 상세", "candidate:" + r.seniorId + ":" + r.jobId),
           ]
         : [
@@ -1119,7 +1390,7 @@ export function createAgencyWorkspace(root, options = {}) {
           `<article class="match-reason-card"><div><h4>${g.label}</h4><strong>${g.count}<small>명</small></strong></div><button type="button" class="button" data-action="matchGroup:${g.id}" aria-label="${g.label} ${g.count}명 명단 보기">해당 명단 보기</button></article>`,
       )
       .join("");
-    const exclusionCount = matchingFlow().exclusions.length;
+    const exclusionCount = matchingAppliedExclusions().length;
     const reasons =
       '<section class="box match-outcomes" id="match-outcomes"><div class="match-section-head"><h3>미배정·제외 현황</h3><div class="match-outcomes-counts">' +
       badge("미배정 " + o.unassigned + "명", o.unassigned ? "warn" : "") +
@@ -3246,6 +3517,7 @@ export function createAgencyWorkspace(root, options = {}) {
   ];
   function matchingFlow() {
     const flow = (state.matchingFlow ||= newMatchingFlow());
+    ensureMatchingExclusionSnapshot(flow);
     if (Object.hasOwn(flow, "resultFingerprintMatches")) {
       flow.resultFingerprint = flow.resultFingerprintMatches
         ? JSON.stringify(state.matchResults)
@@ -3285,6 +3557,9 @@ export function createAgencyWorkspace(root, options = {}) {
               selection: p.agency.selection,
               selectionScore: selectionScore(p),
               matchPaused: !!p.agency.matchPaused,
+              ...(matchingParticipationWithdrawn(p)
+                ? { participationWithdrawn: true }
+                : {}),
             }
           : null;
       }),
@@ -3337,7 +3612,7 @@ export function createAgencyWorkspace(root, options = {}) {
     };
   }
   function evaluateMatch(p, job) {
-    const excluded = matchingProfileExclusion(p);
+    const excluded = matchingProfileExclusion(p, false);
     if (excluded)
       return {
         seniorId: p?.id,
@@ -3364,6 +3639,8 @@ export function createAgencyWorkspace(root, options = {}) {
       (passes ? reasons : blocked).push(detail);
     };
     add("공식 자격·선발", true, "공식 참여 자격 충족 · 선발");
+    if (matchingCalculationWithdrawal(p.id))
+      add("참여 의사", false, "참여 의사 철회로 재배정 계산 제외");
     add(
       "참여 가능 유형",
       participationType(p) === job.type,
@@ -3384,7 +3661,10 @@ export function createAgencyWorkspace(root, options = {}) {
     )
       add("이전 배정 응답", false, "본인이 이전에 거절한 일자리");
     const exclusion = matchingFlow().exclusions.find(
-      (e) => e.seniorId === p.id && e.jobId === job.id,
+      (e) =>
+        e.seniorId === p.id &&
+        e.jobId === job.id &&
+        matchingExclusionAppliesToProfile(e, p),
     );
     if (exclusion)
       add("기관 배치 제외", false, matchingExclusionText(exclusion));
@@ -3435,7 +3715,7 @@ export function createAgencyWorkspace(root, options = {}) {
   function allMatchCandidates(ids, jobIds) {
     return [...new Set(ids)].flatMap((id) => {
       const p = state.profiles[id];
-      return matchingSeniorSelectable(p)
+      return matchingCalculationParticipant(p)
         ? [...new Set(jobIds)]
             .map((jobId) => state.jobs.find((j) => j.id === jobId))
             .filter((j) => j?.type === matchingType())
@@ -3446,7 +3726,7 @@ export function createAgencyWorkspace(root, options = {}) {
   function optimizeCandidates(ids, jobIds, candidates, previous = []) {
     const people = [...new Set(ids)]
       .map((id) => state.profiles[id])
-      .filter(matchingSeniorSelectable);
+      .filter(matchingCalculationParticipant);
     const jobs = state.jobs.filter(
         (j) => jobIds.includes(j.id) && j.type === matchingType(),
       ),
@@ -3474,7 +3754,8 @@ export function createAgencyWorkspace(root, options = {}) {
     };
     const links = [];
     people.forEach((p, i) => {
-      if (selectionScore(p) === null) return;
+      if (selectionScore(p) === null || matchingCalculationWithdrawal(p.id))
+        return;
       const priority = [
         ...groups.map((score) => (score === selectionScore(p) ? 1 : 0)),
         1,
@@ -3538,6 +3819,15 @@ export function createAgencyWorkspace(root, options = {}) {
     }
     return people.map((p) => {
       const id = p.id;
+      if (matchingCalculationWithdrawal(id))
+        return {
+          seniorId: id,
+          jobId: null,
+          status: "INFEASIBLE",
+          reasonCode: "NO_LONGER_WILLING",
+          reason: "참여 의사 철회로 재배정 계산 제외",
+          score: null,
+        };
       const selected = links.find(
         (link) => link.seniorId === id && link.edge.cap === 0,
       );
@@ -3564,9 +3854,10 @@ export function createAgencyWorkspace(root, options = {}) {
       };
     });
   }
-  function prepareMatching(ids, jobIds) {
+  function prepareMatching(ids, jobIds, retainWithdrawnResults = false) {
     const f = matchingFlow();
     if (f.stage === "offered") return "전달한 제안은 보호됩니다.";
+    const retained = new Set(retainWithdrawnResults ? f.ids : []);
     for (const key of [
       "match-blocked-reason",
       "match-open-seniors",
@@ -3582,8 +3873,11 @@ export function createAgencyWorkspace(root, options = {}) {
       delete (state.drafts["ORG-07"] || {})[key];
     for (const key of Object.keys(state.drafts["ORG-07"] || {}))
       if (key.startsWith("match-people-")) delete state.drafts["ORG-07"][key];
-    f.ids = [...new Set(ids)].filter((id) =>
-      matchingSeniorSelectable(state.profiles[id]),
+    f.ids = [...new Set(ids)].filter(
+      (id) =>
+        matchingSeniorSelectable(state.profiles[id]) ||
+        (retained.has(id) &&
+          matchingCalculationParticipant(state.profiles[id])),
     );
     f.jobIds = [...new Set(jobIds)].filter((id) =>
       state.jobs.some((j) => j.id === id && j.type === matchingType()),
@@ -3616,7 +3910,9 @@ export function createAgencyWorkspace(root, options = {}) {
     if (
       f.ids.some(
         (id) =>
-          !activeProposal(id) && selectionScore(state.profiles[id]) === null,
+          !activeProposal(id) &&
+          !matchingCalculationWithdrawal(id) &&
+          selectionScore(state.profiles[id]) === null,
       )
     )
       return "행정·선발 탭에서 공식 선발 점수를 등록해 주세요.";
@@ -3627,6 +3923,7 @@ export function createAgencyWorkspace(root, options = {}) {
       previous,
     );
     f.stage = "result";
+    f.appliedExclusions = clone(f.exclusions);
     f.exclusionsPending = false;
     f.planConfirmed = false;
     f.fingerprint = matchingFingerprint();
@@ -3634,9 +3931,21 @@ export function createAgencyWorkspace(root, options = {}) {
     return "";
   }
   function recomputeMatching(reason) {
-    const f = matchingFlow();
-    const error = prepareMatching(f.ids, f.jobIds);
-    return error || computeMatching(reason);
+    const f = matchingFlow(),
+      before = clone(state);
+    try {
+      const preparationError = prepareMatching(f.ids, f.jobIds, true);
+      // No eligible people is a return to target selection, as before. There is
+      // no result panel to publish; retain its old exclusion snapshot internally.
+      if (preparationError && f.stage === "setup" && !f.ids.length)
+        return preparationError;
+      const error = preparationError || computeMatching(reason);
+      if (error) state = before;
+      return error;
+    } catch {
+      state = before;
+      return "가배정 계산을 완료하지 못했습니다. 다시 시도해 주세요.";
+    }
   }
   function matchingIsStale() {
     const f = matchingFlow();
@@ -3705,6 +4014,28 @@ export function createAgencyWorkspace(root, options = {}) {
         score: r.score,
       });
       created.push(proposal.id);
+    }
+    // Publish the senior-facing outcome only after the whole batch is delivered.
+    // Provisional calculations and failed sends must not replace their home state.
+    const publishedAt = timestamp(),
+      selected = new Set(f.ids);
+    for (const result of state.matchResults) {
+      const profile = state.profiles[result.seniorId];
+      if (!profile || !selected.has(result.seniorId)) continue;
+      if (result.jobId) delete profile.assignmentOutcome;
+      else
+        profile.assignmentOutcome = {
+          status: "unassigned",
+          type: f.type,
+          round: f.round,
+          at: publishedAt,
+          ...(result.seniorId === SELF_ID
+            ? { accountPhone: matchingExclusionAccountPhone() }
+            : {}),
+          ...(result.reasonCode === "NO_LONGER_WILLING"
+            ? { reasonCode: result.reasonCode }
+            : {}),
+        };
     }
     f.proposalIds = created;
     f.deadline = parsed.toISOString();
@@ -3931,7 +4262,7 @@ export function createAgencyWorkspace(root, options = {}) {
     const changed = stale
       ? notice(
           f.exclusionsPending
-            ? "조합 제외 변경사항이 있습니다. 현재 배치안은 재계산 전 결과입니다. 조합 검토를 마친 뒤 전체 재계산해 주세요."
+            ? "제외 변경사항은 재계산 대기 중입니다. 현재 현황은 마지막 계산 결과입니다."
             : "프로필·일자리·응답 정보가 변경됐습니다. 전체 재계산 후 배치안을 다시 확인해 주세요.",
           "warn",
         )
@@ -3945,6 +4276,7 @@ export function createAgencyWorkspace(root, options = {}) {
       return (
         head +
         changed +
+        matchingPendingExclusions() +
         matchStats(counts) +
         matchingPeopleList("feasible", groups) +
         matchingPeopleList("infeasible", groups) +
@@ -3993,6 +4325,7 @@ export function createAgencyWorkspace(root, options = {}) {
     return (
       head +
       changed +
+      matchingPendingExclusions() +
       matchingBatchSummary(overview) +
       matchingDetails(overview) +
       matchingPolicy(true) +
@@ -4004,17 +4337,13 @@ export function createAgencyWorkspace(root, options = {}) {
     );
   }
   function matchingExclusions() {
-    const f = matchingFlow(),
+    const exclusions = matchingAppliedExclusions(),
       d = state.drafts["ORG-07"] || {},
-      page = matchPage(
-        f.exclusions.map((e, index) => ({ ...e, index })),
-        d["match-exclusion-page"],
-      );
-    if (!f.exclusions.length) return "";
-    const stale = matchingIsStale(),
-      results = new Map(
-        state.matchResults.map((result) => [result.seniorId, result]),
-      );
+      page = matchPage(exclusions, d["match-exclusion-page"]);
+    if (!exclusions.length) return "";
+    const results = new Map(
+      state.matchResults.map((result) => [result.seniorId, result]),
+    );
     const rows = page.items.map((e) => {
       const result = results.get(e.seniorId),
         jobTitle = (id) => state.jobs.find((job) => job.id === id)?.title || id;
@@ -4022,21 +4351,31 @@ export function createAgencyWorkspace(root, options = {}) {
         ? badge(result.jobId === e.jobId ? "가배정" : "다른 일자리 가배정") +
           "<br>" +
           esc(jobTitle(result.jobId))
-        : badge(result ? "미배정" : "매칭 대상 아님", "warn");
+        : badge(
+            result?.reasonCode === "NO_LONGER_WILLING"
+              ? "미배정 · 배치조건 불일치"
+              : result
+                ? "미배정"
+                : "매칭 대상 아님",
+            "warn",
+          );
+      const control = matchingPairExclusion(e.seniorId, e.jobId)
+        ? action("제외 해제", matchingExclusionAction("restoreMatchPair", e))
+        : '<button type="button" class="button" disabled>해제 예정</button>';
       return [
         esc(state.profiles[e.seniorId]?.values.name || e.seniorId) +
           " → " +
           esc(jobTitle(e.jobId)),
         esc(matchingExclusionText(e)),
-        outcome + (stale ? "<br><small>재계산 전 결과</small>" : ""),
-        action("제외 해제", "restoreMatch:" + e.index),
+        outcome,
+        control,
       ];
     });
     return (
       '<details class="match-candidates" id="match-exclusions" tabindex="-1" open><summary>제외한 조합 ' +
-      f.exclusions.length +
+      exclusions.length +
       "건</summary>" +
-      table(["제외한 조합", "제외 사유", "현재 가배정 결과", "변경"], rows) +
+      table(["제외한 조합", "제외 사유", "가배정 결과", "변경"], rows) +
       matchPager(page, "matchExclusionPage", "건", "제외한 조합") +
       "</details>"
     );
@@ -4091,7 +4430,13 @@ export function createAgencyWorkspace(root, options = {}) {
         go("일괄 매칭으로", "ORG-07")
       );
     }
-    const c = evaluateMatch(p, job),
+    const c =
+        (f.exclusionsPending &&
+          f.candidates.find(
+            (candidate) =>
+              candidate.seniorId === p.id && candidate.jobId === job.id,
+          )) ||
+        evaluateMatch(p, job),
       d = matchingExclusionDraft(),
       active = activeProposal(p.id),
       editable =
@@ -4137,19 +4482,50 @@ export function createAgencyWorkspace(root, options = {}) {
       d["match-reason-category"] === "OTHER"
         ? `<label class="field">구체적인 사유 (필수)<textarea name="match-reason" required>${esc(d["match-reason"] || "")}</textarea></label>`
         : "";
-    const exclusion = matchingPairExclusion(p.id, job.id);
-    const controls = exclusion
+    const withdrawalNotice =
+      d["match-reason-category"] === "NO_LONGER_WILLING"
+        ? notice(
+            "전체 재계산 후 이 어르신은 배치조건 불일치로 처리되며, 이후 모든 일자리의 재배정 계산에서 제외됩니다.",
+            "warn",
+          )
+        : "";
+    const exclusion = matchingPairExclusion(p.id, job.id),
+      applied = matchingAppliedPairExclusion(p.id, job.id),
+      change = matchingPairExclusionChange(p.id, job.id),
+      record = exclusion || applied;
+    const controls = record
       ? box(
           "<h3>조합 제외</h3>" +
-            badge("제외됨") +
-            row("제외 사유", esc(matchingExclusionText(exclusion))) +
-            (f.exclusionsPending
-              ? '<p class="muted">전체 배치안으로 돌아가 검토를 마친 뒤 전체 재계산해 주세요.</p>'
+            badge(
+              change === "added"
+                ? "제외 예정"
+                : change === "removed"
+                  ? "제외 해제 예정"
+                  : change === "updated"
+                    ? "제외 사유 변경 예정"
+                    : "제외됨",
+              change ? "warn" : "",
+            ) +
+            row("제외 사유", esc(matchingExclusionText(record))) +
+            (change ? '<p class="muted">전체 재계산 후 반영됩니다.</p>' : "") +
+            (record.category === "NO_LONGER_WILLING"
+              ? '<p class="muted">참여 의사 철회는 모든 일자리의 재배정 계산에 적용됩니다.</p>'
               : "") +
             (editable
               ? action(
-                  "제외 해제",
-                  "restoreMatch:" + f.exclusions.indexOf(exclusion),
+                  change === "added"
+                    ? "제외 취소"
+                    : change === "removed"
+                      ? "해제 취소"
+                      : change === "updated"
+                        ? "변경 취소"
+                        : "제외 해제",
+                  matchingExclusionAction(
+                    ["removed", "updated"].includes(change)
+                      ? "cancelRestoreMatchPair"
+                      : "restoreMatchPair",
+                    record,
+                  ),
                 )
               : ""),
         )
@@ -4166,6 +4542,7 @@ export function createAgencyWorkspace(root, options = {}) {
                 d["match-reason-category"] || "",
               ) +
               detail +
+              withdrawalNotice +
               action("해당 조합 제외", "excludeMatch"),
           )
         : "";
@@ -4197,7 +4574,11 @@ export function createAgencyWorkspace(root, options = {}) {
   }
   function handleMatching(name, d) {
     const f = matchingFlow();
-    if (/^(matchResponsePage|matchExclusionPage|candidatePage):/.test(name)) {
+    if (
+      /^(matchResponsePage|matchExclusionPage|matchPendingExclusionPage|candidatePage):/.test(
+        name,
+      )
+    ) {
       const [command, value] = name.split(":"),
         config = {
           matchResponsePage: [
@@ -4211,6 +4592,12 @@ export function createAgencyWorkspace(root, options = {}) {
             "match-exclusion-page",
             "match-exclusions",
             ["result", "approved"],
+          ],
+          matchPendingExclusionPage: [
+            "ORG-07",
+            "match-pending-exclusion-page",
+            "match-pending-exclusions",
+            ["checked", "result", "approved"],
           ],
           candidatePage: [
             "ORG-08",
@@ -4460,25 +4847,64 @@ export function createAgencyWorkspace(root, options = {}) {
       navigate("ORG-08", true);
       return true;
     }
-    if (name.startsWith("restoreMatch:")) {
+    if (/^(restoreMatch|restoreMatchPair|cancelRestoreMatchPair):/.test(name)) {
       if (!["checked", "result", "approved"].includes(f.stage)) {
         if (f.stage === "offered")
           toast("전달한 제안은 다음 회차에서 변경해 주세요.");
         return true;
       }
-      const i = Number(name.split(":")[1]);
-      if (Number.isInteger(i) && f.exclusions[i]) {
-        if (activeProposal(f.exclusions[i].seniorId)) {
-          toast("수락 대기·확정 배정은 변경할 수 없습니다.");
+      const [command, first, second] = name.split(":");
+      let i, record;
+      if (command === "restoreMatch") {
+        i = Number(first);
+        if (
+          !Number.isInteger(i) ||
+          !f.exclusions[i] ||
+          !matchingExclusionAppliesToProfile(f.exclusions[i])
+        )
+          return true;
+        record = f.exclusions[i];
+      } else {
+        let seniorId, jobId;
+        try {
+          seniorId = decodeURIComponent(first);
+          jobId = decodeURIComponent(second);
+        } catch {
           return true;
         }
-        const before = clone(state);
-        f.exclusions.splice(i, 1);
-        markMatchingExclusionsChanged();
-        if (!persist(before)) return true;
-        render();
-        toast("제외를 해제했습니다. 전체 재계산 시 반영됩니다.");
+        i = f.exclusions.findIndex(
+          (e) =>
+            e.seniorId === seniorId &&
+            e.jobId === jobId &&
+            matchingExclusionAppliesToProfile(e),
+        );
+        record =
+          command === "cancelRestoreMatchPair"
+            ? matchingAppliedPairExclusion(seniorId, jobId)
+            : f.exclusions[i];
+        if (!record) return true;
       }
+      if (activeProposal(record.seniorId)) {
+        toast("수락 대기·확정 배정은 변경할 수 없습니다.");
+        return true;
+      }
+      const before = clone(state),
+        wasApplied = !!matchingAppliedPairExclusion(
+          record.seniorId,
+          record.jobId,
+        );
+      if (command === "cancelRestoreMatchPair") {
+        if (i < 0) f.exclusions.push(clone(record));
+        else f.exclusions[i] = clone(record);
+      } else f.exclusions.splice(i, 1);
+      markMatchingExclusionsChanged();
+      if (!persist(before)) return true;
+      render();
+      toast(
+        command === "cancelRestoreMatchPair" || !wasApplied
+          ? "변경 예정을 취소했습니다."
+          : "제외 해제를 예약했습니다. 전체 재계산 후 반영됩니다.",
+      );
       return true;
     }
     const names = [
@@ -4591,13 +5017,16 @@ export function createAgencyWorkspace(root, options = {}) {
             category,
             reason,
             at: timestamp(),
+            ...(p.id === SELF_ID && category === "NO_LONGER_WILLING"
+              ? { accountPhone: matchingExclusionAccountPhone() }
+              : {}),
           };
           f.exclusions.push(record);
           markMatchingExclusionsChanged();
           state.drafts["ORG-08"] = {};
           if (!persist(before)) return true;
           render();
-          toast("해당 조합을 제외했습니다. 전체 재계산 시 반영됩니다.");
+          toast("제외 예정으로 추가했습니다. 전체 재계산 후 반영됩니다.");
           return true;
         }
       }
@@ -5584,9 +6013,14 @@ export function createAgencyWorkspace(root, options = {}) {
     if (ENTRY !== "org" || !options.storage) return false;
     try {
       const raw = options.storage.getItem(SENIOR_STORAGE_KEY);
-      return raw
-        ? syncCommittedSenior(state, JSON.parse(raw), newProfile, historyLabel)
-        : false;
+      if (!raw) return false;
+      bindMatchingWithdrawalAccounts();
+      return syncCommittedSenior(
+        state,
+        JSON.parse(raw),
+        newProfile,
+        historyLabel,
+      );
     } catch {
       return false;
     }

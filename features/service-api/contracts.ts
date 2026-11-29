@@ -1,5 +1,5 @@
 // Generated from the public Dev Swagger, 2026-11-28. No user data.
-export type ServiceInputs = {
+type CoreServiceInputs = {
   seniorJobs: {
     params?: Record<string, never>;
     query?: { interestOnly?: boolean; limit?: number; cursor?: string };
@@ -248,7 +248,7 @@ export type ServiceInputs = {
     idempotencyKey?: string;
   };
 };
-export type ServiceData = {
+type CoreServiceData = {
   seniorJobs: {
     items: Array<{
       id: string;
@@ -648,3 +648,7 @@ export type ServiceOperation = keyof ServiceData;
 export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: { status: number; code: string; message: string } };
+
+import type { ProfileInputs, ProfileData } from "./profile-contracts";
+export type ServiceInputs = CoreServiceInputs & ProfileInputs;
+export type ServiceData = CoreServiceData & ProfileData;

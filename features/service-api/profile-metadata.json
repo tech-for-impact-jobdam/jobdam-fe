@@ -1,0 +1,244 @@
+{
+  "basic": {
+    "name": {
+      "type": "string",
+      "maxLength": 50,
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "birthDate": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "example": "1955-03-02",
+      "description": "한국 시간 기준 과거 날짜",
+      "nullable": true
+    },
+    "postalCode": {
+      "type": "string",
+      "maxLength": 10,
+      "nullable": true
+    },
+    "address": {
+      "type": "string",
+      "maxLength": 200,
+      "nullable": true
+    },
+    "addressDetail": {
+      "type": "string",
+      "maxLength": 100,
+      "nullable": true
+    },
+    "emergencyContactRelation": {
+      "type": "string",
+      "maxLength": 30,
+      "nullable": true
+    },
+    "emergencyContactPhone": {
+      "type": "string",
+      "pattern": "^[0-9-]{9,14}$",
+      "description": "하이픈을 뺀 숫자 9~11자리로 저장합니다.",
+      "nullable": true
+    },
+    "educationLevel": {
+      "type": "string",
+      "enum": [
+        "ELEMENTARY",
+        "MIDDLE",
+        "HIGH",
+        "COLLEGE",
+        "UNIVERSITY",
+        "GRADUATE",
+        null
+      ],
+      "nullable": true
+    },
+    "householdType": {
+      "type": "string",
+      "enum": [
+        "ALONE",
+        "COUPLE",
+        "WITH_DEPENDENT_FAMILY",
+        "WITH_EARNING_FAMILY",
+        "OTHER",
+        null
+      ],
+      "nullable": true
+    },
+    "programType": {
+      "type": "string",
+      "enum": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY", null],
+      "nullable": true
+    },
+    "hasPriorParticipation": {
+      "type": "boolean",
+      "nullable": true
+    },
+    "priorParticipationNote": {
+      "type": "string",
+      "maxLength": 255,
+      "description": "hasPriorParticipation이 false면 null로 저장합니다.",
+      "nullable": true
+    },
+    "availableFrom": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "example": "1955-03-02",
+      "nullable": true
+    },
+    "preferredTaskNote": {
+      "type": "string",
+      "maxLength": 500,
+      "nullable": true
+    },
+    "avoidedTaskNote": {
+      "type": "string",
+      "maxLength": 500,
+      "nullable": true
+    }
+  },
+  "experience": {
+    "experienceType": {
+      "type": "string",
+      "enum": ["CAREER", "LIFE", "EDUCATION", "LICENSE"]
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "organizationName": {
+      "type": "string",
+      "maxLength": 100,
+      "nullable": true
+    },
+    "periodRange": {
+      "type": "string",
+      "enum": ["UNDER_3Y", "3_TO_10Y", "OVER_10Y", null],
+      "description": "CAREER·LIFE만",
+      "nullable": true
+    },
+    "acquiredYear": {
+      "type": "integer",
+      "minimum": 1940,
+      "maximum": 9999,
+      "description": "1940~올해. EDUCATION·LICENSE만",
+      "nullable": true
+    },
+    "periodNote": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "EDUCATION만",
+      "nullable": true
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "nullable": true
+    },
+    "skills": {
+      "type": "string",
+      "maxLength": 500,
+      "nullable": true
+    },
+    "categoryItemCode": {
+      "type": "string",
+      "enum": [
+        "PREF_TASK_CARE",
+        "PREF_TASK_EDUCATION",
+        "PREF_TASK_GUIDE",
+        "PREF_TASK_MEAL",
+        "PREF_TASK_CLEANING",
+        "PREF_TASK_CRAFT",
+        "PREF_TASK_DELIVERY",
+        null
+      ],
+      "nullable": true
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SELF", "INTERVIEW", "OCR"],
+      "default": "SELF"
+    },
+    "interviewId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "description": "source가 INTERVIEW일 때만. 본인 인터뷰 ID",
+      "nullable": true
+    }
+  },
+  "patch": {
+    "title": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "organizationName": {
+      "type": "string",
+      "maxLength": 100,
+      "nullable": true
+    },
+    "periodRange": {
+      "type": "string",
+      "enum": ["UNDER_3Y", "3_TO_10Y", "OVER_10Y", null],
+      "description": "CAREER·LIFE만",
+      "nullable": true
+    },
+    "acquiredYear": {
+      "type": "integer",
+      "minimum": 1940,
+      "maximum": 9999,
+      "description": "1940~올해. EDUCATION·LICENSE만",
+      "nullable": true
+    },
+    "periodNote": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "EDUCATION만",
+      "nullable": true
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "nullable": true
+    },
+    "skills": {
+      "type": "string",
+      "maxLength": 500,
+      "nullable": true
+    },
+    "categoryItemCode": {
+      "type": "string",
+      "enum": [
+        "PREF_TASK_CARE",
+        "PREF_TASK_EDUCATION",
+        "PREF_TASK_GUIDE",
+        "PREF_TASK_MEAL",
+        "PREF_TASK_CLEANING",
+        "PREF_TASK_CRAFT",
+        "PREF_TASK_DELIVERY",
+        null
+      ],
+      "nullable": true
+    }
+  },
+  "dependencies": {
+    "POSTURE_STANDING": {
+      "skipLevel": 0,
+      "child": "POSTURE_STANDING_DURATION"
+    },
+    "POSTURE_SITTING": {
+      "skipLevel": 0,
+      "child": "POSTURE_SITTING_DURATION"
+    },
+    "POSTURE_BENDING": {
+      "skipLevel": 0,
+      "child": "POSTURE_BENDING_DURATION"
+    },
+    "CARRY_WEIGHT": {
+      "skipLevel": 0,
+      "child": "CARRY_REPEAT"
+    }
+  }
+}

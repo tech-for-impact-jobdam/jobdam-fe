@@ -1,4 +1,6 @@
 "use client";
+import { useSeniorAuth } from "../auth/senior-context";
+import { ApiExperience } from "../service-api/profile-experience";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -33,6 +35,13 @@ const documentTypes = [
   "기타 행정서류",
 ];
 export function Experience() {
+  return useSeniorAuth().mode === "api" ? (
+    <ApiExperience />
+  ) : (
+    <DemoExperience />
+  );
+}
+function DemoExperience() {
   const store = useSenior();
   if (!store.ready) return <p>정보를 불러오고 있어요.</p>;
   if (store.error)

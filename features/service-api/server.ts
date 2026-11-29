@@ -1,4 +1,5 @@
 import "server-only";
+import { validProfileInput } from "./profile-input";
 import { cookies } from "next/headers";
 import { beFetch, BeHttpError } from "../../lib/server/be-fetch";
 import { SESSION_COOKIE } from "../auth/senior-service";
@@ -145,6 +146,8 @@ export async function requestService(
       "VALIDATION_FAILED",
       "필수 항목과 입력 형식을 확인해 주세요.",
     );
+  if (!validProfileInput(operation, data.body))
+    return fail(422, "VALIDATION_FAILED", "입력한 날짜·유형·선택 항목을 확인해 주세요.");
   if (operation === "saveInquiryMemo") {
     const memo = (data.body as { memo: string | null }).memo;
     if (memo !== null && new TextEncoder().encode(memo).byteLength > 65535)
@@ -208,6 +211,9 @@ export async function requestService(
         });
       }
       const specific: Record<string, string> = {
+        PROFILE_NOT_CREATED: "이름을 먼저 저장해 프로필을 만들어 주세요.",
+        CONSENT_REQUIRED:
+          "답변 원문을 저장하려면 인터뷰·AI 처리 동의를 먼저 확인해 주세요.",
         ACTIVE_ASSIGNMENT:
           "진행 중인 배정이 있어 근무조건을 변경할 수 없습니다. 배정 상태를 먼저 확인해 주세요.",
         INVALID_TRANSITION:

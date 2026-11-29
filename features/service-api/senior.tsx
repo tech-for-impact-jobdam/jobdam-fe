@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useSeniorAuth } from "../auth/senior-context";
-import { SeniorLogout } from "../auth/senior-logout";
+import { ApiProfileContent } from "./profile";
+import { CompletionStatus } from "./profile";
 import {
   ServiceError,
   service,
@@ -217,6 +218,8 @@ export function ApiJobDetail({ id }: { id: string }) {
   );
 }
 export function ApiHome() {
+  const profile = useService("seniorProfile", {});
+  const definitions = useService("profileQuestions", {});
   const query = useService("seniorSummary", {}),
     data = query.data;
   return (
@@ -229,6 +232,13 @@ export function ApiHome() {
               ? `${data.displayName}님, 안녕하세요.`
               : "나의 JOB담"}
           </h1>
+          <LoadState {...profile} retry={profile.refresh} />
+          {profile.data && (
+            <CompletionStatus
+              value={profile.data.completeness}
+              fields={definitions.data?.fields}
+            />
+          )}
           {data.offer ? (
             <section className={`${s.card} ${s.highlight}`}>
               <span className={s.badge}>{label(data.offer.status)}</span>
@@ -427,14 +437,7 @@ function Offer({
   );
 }
 export function ApiProfile() {
-  return (
-    <>
-      <h1>내 정보</h1>
-      <p>프로필 조회·수정은 연결 준비 중이에요.</p>
-      <Consents />
-      <SeniorLogout />
-    </>
-  );
+  return <ApiProfileContent />;
 }
 export function Consents() {
   const query = useService("seniorConsents", {}),
@@ -477,7 +480,7 @@ export function Consents() {
     </section>
   );
 }
-export function ConsentEvents() {
+export function ConsentEvents({ purpose }: { purpose?: string } = {}) {
   const cursor = useCursor(),
     query = useService("consentEvents", {
       query: { limit: 10, ...(cursor.cursor ? { cursor: cursor.cursor } : {}) },
@@ -493,17 +496,21 @@ export function ConsentEvents() {
       <LoadState {...query} retry={query.refresh} />
       {query.data && (
         <>
-          {!query.data.items.length && <p>동의 변경 기록이 없어요.</p>}
+          {!query.data.items.filter(
+            (event) => !purpose || event.purpose === purpose,
+          ).length && <p>동의 변경 기록이 없어요.</p>}
           <ul>
-            {query.data.items.map((event, i) => (
-              <li key={i}>
-                {names[event.purpose]} · {event.granted ? "동의" : "철회"} ·{" "}
-                {new Date(event.at).toLocaleString("ko-KR", {
-                  timeZone: "Asia/Seoul",
-                })}{" "}
-                · {event.version}
-              </li>
-            ))}
+            {query.data.items
+              .filter((event) => !purpose || event.purpose === purpose)
+              .map((event, i) => (
+                <li key={i}>
+                  {names[event.purpose]} · {event.granted ? "동의" : "철회"} ·{" "}
+                  {new Date(event.at).toLocaleString("ko-KR", {
+                    timeZone: "Asia/Seoul",
+                  })}{" "}
+                  · {event.version}
+                </li>
+              ))}
           </ul>
           <Pager {...cursor} nextCursor={query.data.nextCursor} />
         </>

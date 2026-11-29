@@ -418,7 +418,8 @@ test("batch exclusions preserve results and candidates across reload, and block 
   app.renderToString();
   assert.equal(state.matchingFlow.candidates.length, candidateCount);
   assert.deepEqual(state.matchResults, original);
-  assert.match(app.renderToString(), /재계산 전 결과/);
+  assert.match(app.renderToString(), /재계산 대기 2건/);
+  assert.equal(state.matchingFlow.appliedExclusions.length, 0);
   assert.match(app.dispatch("confirmMatchPlan"), /재계산/);
   assert.match(app.dispatch("approveMatch"), /재계산/);
   app.dispatch("recomputeMatch");
@@ -504,4 +505,97 @@ test("exclusion totals count people once and retain reassigned pairs separately"
   html = app.renderToString();
   assert.match(html, /제외 조합 2건/);
   assert.match(html, /<h4>제외<\/h4><strong>1<small>명/);
+});
+
+test("pending exclusions and restorations have independent snapshots, cancellation and reload", () => {
+  const mem = new Map(),
+    storage = { getItem: (k) => mem.get(k), setItem: (k, v) => mem.set(k, v) };
+  let app = setup(storage);
+  selectFew(app);
+  const pair = app.getState().matchResults[0];
+  app.dispatch(`candidate:${pair.seniorId}:${pair.jobId}`);
+  app.dispatch("excludeMatch", { "match-reason-category": "COMMUTE" });
+  assert.equal(app.getState().matchingFlow.appliedExclusions.length, 0);
+  app.show("ORG-07");
+  assert.match(app.renderToString(), /제외 예정/);
+  assert.doesNotMatch(app.renderToString(), /제외 조합 1건/);
+  app.dispatch(`restoreMatchPair:${pair.seniorId}:${pair.jobId}`);
+  assert.equal(app.getState().matchingFlow.exclusionsPending, false);
+  app.dispatch(`candidate:${pair.seniorId}:${pair.jobId}`);
+  app.dispatch("excludeMatch", { "match-reason-category": "COMMUTE" });
+  app.show("ORG-07");
+  app.dispatch("recomputeMatch");
+  assert.equal(app.getState().matchingFlow.appliedExclusions.length, 1);
+  app.dispatch(`restoreMatchPair:${pair.seniorId}:${pair.jobId}`);
+  assert.equal(app.getState().matchingFlow.appliedExclusions.length, 1);
+  assert.equal(app.getState().matchingFlow.exclusions.length, 0);
+  app = createAgencyWorkspace(null, { storage, path: "/org/matching" });
+  assert.match(app.renderToString(), /제외 해제 예정/);
+  assert.match(app.renderToString(), /제외 조합 1건/);
+  app.dispatch(`cancelRestoreMatchPair:${pair.seniorId}:${pair.jobId}`);
+  assert.equal(app.getState().matchingFlow.exclusionsPending, false);
+  assert.equal(app.getState().matchingFlow.exclusions.length, 1);
+});
+
+test("participation withdrawal blocks every job only after calculation and survives reselection", () => {
+  const app = setup();
+  app.show("ORG-07");
+  app.dispatch("clearAllMatchSeniors");
+  app.dispatch("clearAllMatchJobs");
+  app.dispatch("runMatch", {
+    "match-senior-S-101": true,
+    "match-senior-S-104": true,
+    "match-job-J-01": true,
+    "match-job-J-04": true,
+  });
+  app.dispatch("optimizeMatch");
+  const pair = app.getState().matchResults.find((r) => r.seniorId === "S-101");
+  app.dispatch(`candidate:${pair.seniorId}:${pair.jobId}`);
+  app.dispatch("excludeMatch", {
+    "match-reason-category": "NO_LONGER_WILLING",
+  });
+  assert.equal(
+    app.getState().matchResults.find((r) => r.seniorId === "S-101").jobId,
+    pair.jobId,
+  );
+  assert.equal(app.getState().profiles["S-101"].assignmentOutcome, undefined);
+  app.show("ORG-07");
+  app.dispatch("recomputeMatch");
+  let state = app.getState();
+  assert.equal(
+    state.matchResults.find((r) => r.seniorId === "S-101").jobId,
+    null,
+  );
+  assert.equal(
+    state.matchResults.find((r) => r.seniorId === "S-101").reasonCode,
+    "NO_LONGER_WILLING",
+  );
+  assert.match(app.renderToString(), /배치조건 불일치/);
+  assert.doesNotMatch(app.renderToString(), /<h4>제외<\/h4>/);
+  app.dispatch("confirmMatchPlan");
+  app.dispatch("approveMatch");
+  const deadline = new Date(Date.now() + 86400000 + 9 * 3600000)
+    .toISOString()
+    .slice(0, 16);
+  app.dispatch("sendMatchOffers", { "match-deadline": deadline });
+  assert.equal(
+    app.getState().profiles["S-101"].assignmentOutcome.reasonCode,
+    "NO_LONGER_WILLING",
+  );
+  assert.ok(!app.getState().proposals.some((p) => p.seniorId === "S-101"));
+});
+
+test("failed recalculation keeps the applied plan and pending edits intact", () => {
+  const app = setup();
+  selectFew(app);
+  const pair = app.getState().matchResults[0],
+    original = structuredClone(app.getState().matchResults);
+  app.dispatch(`candidate:${pair.seniorId}:${pair.jobId}`);
+  app.dispatch("excludeMatch", { "match-reason-category": "COMMUTE" });
+  app.getState().profiles["S-104"].agency.selectionScore = "";
+  app.show("ORG-07");
+  assert.match(app.dispatch("recomputeMatch"), /공식 선발 점수/);
+  assert.deepEqual(app.getState().matchResults, original);
+  assert.equal(app.getState().matchingFlow.appliedExclusions.length, 0);
+  assert.equal(app.getState().matchingFlow.exclusionsPending, true);
 });
