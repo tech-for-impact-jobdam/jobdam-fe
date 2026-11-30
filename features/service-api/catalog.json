@@ -3454,6 +3454,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -3726,6 +3739,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -3925,6 +3951,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -4016,6 +4055,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -4107,6 +4159,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -4519,6 +4584,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -4714,6 +4792,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]
@@ -4769,6 +4860,19 @@
               "items": {
                 "type": "string"
               }
+            },
+            "percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "requiredCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "completedCount": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": ["isComplete", "missingBasicInfo", "missingFields"]

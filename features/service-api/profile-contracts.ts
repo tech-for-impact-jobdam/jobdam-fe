@@ -201,6 +201,10 @@ export type ProfileData = {
     }>;
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -240,6 +244,10 @@ export type ProfileData = {
     };
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -256,6 +264,10 @@ export type ProfileData = {
     workRegion: { regionAny: boolean; regionIds: Array<string> };
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -264,6 +276,10 @@ export type ProfileData = {
     savedCount: number;
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -280,6 +296,10 @@ export type ProfileData = {
     nextQuestionCode: string | null;
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -330,6 +350,10 @@ export type ProfileData = {
     }>;
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -354,6 +378,10 @@ export type ProfileData = {
     };
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };
@@ -361,6 +389,10 @@ export type ProfileData = {
   deleteExperience: {
     completeness: {
       isComplete: boolean;
+      /** Optional until the updated BE contract is deployed. Never calculate these in FE. */
+      percent?: number;
+      requiredCount?: number;
+      completedCount?: number;
       missingBasicInfo: Array<"birthDate" | "address" | "programType">;
       missingFields: Array<string>;
     };

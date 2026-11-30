@@ -223,3 +223,131 @@ test("13 catalog additions preserve description fields, 201 creation, 200 deleti
   assert.deepEqual(catalog.saveExperience.body.required, undefined);
   assert.equal(catalog.saveExperience.body.minProperties, 1);
 });
+
+function serviceHarness(payload, status = 200) {
+  const exports = {};
+  const catalog = JSON.parse(
+    readFileSync(
+      new URL("../features/service-api/catalog.json", import.meta.url),
+    ),
+  );
+  const code = ts.transpileModule(
+    readFileSync(
+      new URL("../features/service-api/server.ts", import.meta.url),
+      "utf8",
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+    },
+  ).outputText;
+  vm.runInNewContext(code, {
+    exports,
+    Response,
+    URLSearchParams,
+    TextEncoder,
+    process: {
+      env: { SENIOR_AUTH_MODE: "api", BE_BASE_URL: "https://example.test/api" },
+    },
+    require(name) {
+      if (name === "server-only") return {};
+      if (name === "./profile-input") return { validProfileInput };
+      if (name === "next/headers")
+        return {
+          cookies: async () => ({ get: () => ({ value: "test-session" }) }),
+        };
+      if (name === "../../lib/server/be-fetch")
+        return {
+          beFetch: async () => Response.json(payload, { status }),
+          BeHttpError: class extends Error {},
+        };
+      if (name === "../auth/senior-service")
+        return { SESSION_COOKIE: "test-session" };
+      if (name === "./catalog.json") return catalog;
+      throw Error("Unexpected test import: " + name);
+    },
+  });
+  return { request: exports.requestService, catalog };
+}
+function responseFixture(schema) {
+  if (schema.nullable) return null;
+  if (schema.pattern === "^[1-9][0-9]*$") return "123";
+  if (schema.enum) return schema.enum[0];
+  if (schema.type === "object")
+    return Object.fromEntries(
+      (schema.required || []).map((key) => [
+        key,
+        responseFixture(schema.properties[key]),
+      ]),
+    );
+  if (schema.type === "array")
+    return Array.from({ length: schema.minItems || 0 }, () =>
+      responseFixture(schema.items),
+    );
+  if (schema.type === "boolean") return false;
+  if (schema.type === "number" || schema.type === "integer")
+    return schema.minimum || 0;
+  return "fixture";
+}
+test("new completion values survive the server response filter for every profile read/save response", async () => {
+  const { catalog } = serviceHarness({});
+  const cases = {
+    seniorProfile: {},
+    saveBasicInfo: { body: { name: "테스트" } },
+    saveProfileRegions: { body: { regionAny: true, regionIds: [] } },
+    saveProfileAnswers: {
+      body: { answers: [{ itemCode: "POSTURE_STANDING", level: 0 }] },
+    },
+    interviewState: {},
+    createExperiences: {
+      body: {
+        experiences: [
+          { experienceType: "CAREER", title: "테스트 경력", source: "SELF" },
+        ],
+      },
+    },
+    saveExperience: { params: { id: "123" }, body: { title: "수정 경력" } },
+    deleteExperience: { params: { id: "123" } },
+  };
+  for (const [operation, input] of Object.entries(cases)) {
+    const payload = responseFixture(catalog[operation].response);
+    payload.completeness = {
+      isComplete: false,
+      percent: 73,
+      requiredCount: 19,
+      completedCount: 14,
+      missingBasicInfo: [],
+      missingFields: ["WORK_REGION"],
+    };
+    const harness = serviceHarness(payload, catalog[operation].status);
+    const result = await harness.request(operation, input);
+    assert.equal(result.ok, true, operation + ": " + JSON.stringify(result));
+    assert.deepEqual(
+      plain(result.data.completeness),
+      payload.completeness,
+      operation,
+    );
+  }
+});
+test("deployed legacy completion stays usable without inventing a percentage; malformed new rates are rejected", async () => {
+  const { catalog } = serviceHarness({});
+  const payload = responseFixture(catalog.seniorProfile.response);
+  payload.completeness = {
+    isComplete: false,
+    missingBasicInfo: ["birthDate"],
+    missingFields: ["WORK_REGION"],
+  };
+  const old = await serviceHarness(payload).request("seniorProfile", {});
+  assert.equal(old.ok, true);
+  assert.equal(Object.hasOwn(old.data.completeness, "percent"), false);
+  for (const percent of [-1, 101, 73.5]) {
+    const result = await serviceHarness({
+      ...payload,
+      completeness: { ...payload.completeness, percent },
+    }).request("seniorProfile", {});
+    assert.equal(result.ok, false);
+  }
+});

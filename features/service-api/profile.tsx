@@ -57,8 +57,30 @@ export function CompletionStatus({
           : "프로필 등록을 완료해 주세요"}
       </h2>
       {!value.isComplete && (
+        <p>인터뷰를 마치면 내 정보를 한눈에 볼 수 있어요.</p>
+      )}
+      {value.percent !== undefined && (
         <>
-          <p>인터뷰를 마치면 내 정보를 한눈에 볼 수 있어요.</p>
+          <div className={s.progress}>
+            <span>필수정보 완성도</span>
+            <strong>{value.percent}%</strong>
+          </div>
+          <progress
+            aria-label="필수정보 완성도"
+            max={100}
+            value={value.percent}
+          />
+          {value.completedCount !== undefined &&
+            value.requiredCount !== undefined && (
+              <p>
+                필수정보 {value.requiredCount}개 중 {value.completedCount}개
+                완료
+              </p>
+            )}
+        </>
+      )}
+      {!value.isComplete && (
+        <>
           <p>남은 필수정보 {missing.length}개</p>
           <ul>
             {missing.map((name, i) => (
