@@ -71,7 +71,7 @@ export function useService<K extends ServiceOperation>(
     };
   }, [operation, key, version, router]);
   return {
-    ...state,
+    error: state.error,
     data: state.key === key ? state.data : null,
     loading: state.key !== key || state.loading,
     refresh,

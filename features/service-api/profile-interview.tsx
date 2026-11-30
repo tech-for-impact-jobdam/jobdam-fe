@@ -1,5 +1,9 @@
 "use client";
 import Link from "next/link";
+import {
+  ProfileQuestionFields,
+  questionTitle,
+} from "./profile-question-fields";
 import { PublicConsentDialog } from "../senior/public-consent-dialog";
 import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,7 +17,6 @@ import {
 import type { ProfileData } from "./profile-contracts";
 import { ContractInput, type InputSchema } from "./profile-fields";
 import {
-  changeAnswerLevel,
   basicLabels,
   dependentVisible,
   questionDone,
@@ -38,12 +41,19 @@ export function ApiInterview() {
     r = useService("profileRegions", {}),
     i = useService("interviewState", {}),
     search = useSearchParams();
+  const queries = [p, q, r, i];
+  const error = queries.find((query) => query.error)?.error || "";
   return (
     <>
-      <LoadState {...p} retry={p.refresh} />
-      <LoadState {...q} retry={q.refresh} />
-      <LoadState {...r} retry={r.refresh} />
-      <LoadState {...i} retry={i.refresh} />
+      <LoadState
+        loading={!error && queries.some((query) => query.loading)}
+        error={error}
+        retry={() =>
+          queries
+            .filter((query) => query.error)
+            .forEach((query) => query.refresh())
+        }
+      />
       {p.data && q.data && r.data && i.data && (
         <InterviewForm
           profile={p.data}
@@ -215,7 +225,7 @@ function InterviewForm({
         ? stories[step.code]
         : step.kind === "region"
           ? "일하고 싶은 지역"
-          : step.name;
+          : questionTitle(step.question, step.name);
   return (
     <>
       <h1 id="interview-title">{title}</h1>
@@ -330,80 +340,17 @@ function InterviewForm({
                 </div>
               </>
             )}
-            {step.kind === "question" &&
-              step.question.items
-                .filter((item) => dependentVisible(item.code, levels))
-                .map((item) => (
-                  <fieldset key={item.code} className={s.field}>
-                    <legend>
-                      {item.label}
-                      {step.required ? " (필수)" : ""}
-                    </legend>
-                    {step.question.responseType === "MULTI_CHOICE" ? (
-                      <label className={s.check}>
-                        <input
-                          type="checkbox"
-                          checked={levels[item.code] === 1}
-                          onChange={(e) =>
-                            setLevels((old) => {
-                              const next = { ...old };
-                              for (const it of step.question.items)
-                                next[it.code] ??= 0;
-                              next[item.code] = e.target.checked ? 1 : 0;
-                              return next;
-                            })
-                          }
-                        />
-                        선택
-                      </label>
-                    ) : (
-                      <div className={s.options}>
-                        {(item.options.length
-                          ? item.options
-                          : step.question.responseType === "YES_NO"
-                            ? [
-                                { level: 1, label: "예" },
-                                { level: 0, label: "아니오" },
-                              ]
-                            : []
-                        ).map((option) => (
-                          <label key={option.level}>
-                            <input
-                              type="radio"
-                              name={item.code}
-                              checked={levels[item.code] === option.level}
-                              onChange={() =>
-                                setLevels((old) =>
-                                  changeAnswerLevel(
-                                    item.code,
-                                    option.level,
-                                    old,
-                                  ),
-                                )
-                              }
-                            />
-                            {option.label}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                    {item.hasText && (levels[item.code] ?? 0) > 0 && (
-                      <label className={s.field}>
-                        더 알려주세요.
-                        <textarea
-                          maxLength={1000}
-                          value={notes[item.code] ?? ""}
-                          onChange={(e) =>
-                            setNotes((old) => ({
-                              ...old,
-                              [item.code]: e.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                    )}
-                  </fieldset>
-                ))}
+            {step.kind === "question" && (
+              <ProfileQuestionFields
+                question={step.question}
+                title={step.name}
+                required={step.required}
+                levels={levels}
+                notes={notes}
+                setLevels={setLevels}
+                setNotes={setNotes}
+              />
+            )}
           </fieldset>
           <div className={s.nav}>
             <button

@@ -74,6 +74,16 @@
               },
               "interested": {
                 "type": "boolean"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "description": {
+                "type": "string",
+                "nullable": true
               }
             },
             "required": [
@@ -281,6 +291,16 @@
         },
         "interested": {
           "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "nullable": true
         }
       },
       "required": [
@@ -500,6 +520,13 @@
                 "supportNote": {
                   "type": "string",
                   "nullable": true
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "nullable": true
                 }
               },
               "required": [
@@ -518,6 +545,9 @@
               ],
               "additionalProperties": false,
               "nullable": true
+            },
+            "title": {
+              "type": "string"
             }
           },
           "required": ["id", "title", "status", "jobSnapshot"],
@@ -636,6 +666,13 @@
               "nullable": true
             },
             "supportNote": {
+              "type": "string",
+              "nullable": true
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
               "type": "string",
               "nullable": true
             }
@@ -1556,6 +1593,13 @@
                   },
                   "skills": {
                     "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string",
+                    "nullable": true
                   }
                 },
                 "required": ["experienceType", "title", "description", "skills"]
@@ -1707,6 +1751,9 @@
                   "source": {
                     "type": "string",
                     "enum": ["SELF", "INTERVIEW", "OCR", "ORG", "IMPORT"]
+                  },
+                  "title": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1943,6 +1990,12 @@
               },
               "remaining": {
                 "type": "integer"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "\\S"
               }
             },
             "required": [
@@ -2156,6 +2209,16 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "nullable": true
         }
       },
       "required": [
@@ -2330,6 +2393,16 @@
             },
             "required": ["profileItemId", "requirementLevel", "requiredLevel"]
           }
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "nullable": true
         }
       },
       "required": [
@@ -2509,6 +2582,16 @@
             },
             "required": ["profileItemId", "requirementLevel", "requiredLevel"]
           }
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "nullable": true
         }
       }
     },

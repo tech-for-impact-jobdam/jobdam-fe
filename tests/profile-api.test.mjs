@@ -250,7 +250,12 @@ function serviceHarness(payload, status = 200) {
     URLSearchParams,
     TextEncoder,
     process: {
-      env: { SENIOR_AUTH_MODE: "api", BE_BASE_URL: "https://example.test/api" },
+      env: {
+        SENIOR_AUTH_MODE: "api",
+        ORG_AUTH_MODE: "api",
+        BUSINESS_AUTH_MODE: "api",
+        BE_BASE_URL: "https://example.test/api",
+      },
     },
     require(name) {
       if (name === "server-only") return {};
@@ -273,6 +278,7 @@ function serviceHarness(payload, status = 200) {
   return { request: exports.requestService, catalog };
 }
 function responseFixture(schema) {
+  if (schema.oneOf) return responseFixture(schema.oneOf[0]);
   if (schema.nullable) return null;
   if (schema.pattern === "^[1-9][0-9]*$") return "123";
   if (schema.enum) return schema.enum[0];
@@ -349,5 +355,204 @@ test("deployed legacy completion stays usable without inventing a percentage; ma
       completeness: { ...payload.completeness, percent },
     }).request("seniorProfile", {});
     assert.equal(result.ok, false);
+  }
+});
+
+test("documented fields named title and description survive all request and response schemas", () => {
+  const { catalog } = serviceHarness({});
+  function check(schema, path) {
+    if (!schema) return;
+    for (const key of schema.required || [])
+      assert.ok(
+        schema.properties?.[key],
+        path + "." + key + " must have a declared schema",
+      );
+    for (const [key, child] of Object.entries(schema.properties || {}))
+      check(child, path + "." + key);
+    if (schema.items) check(schema.items, path + "[]");
+  }
+  for (const [name, entry] of Object.entries(catalog))
+    for (const part of ["body", "query", "params", "response"])
+      check(entry[part], name + "." + part);
+  assert.ok(catalog.saveJob.body.properties.title);
+  assert.ok(catalog.saveJob.body.properties.description);
+});
+test("a senior home with an existing offer accepts the documented title and description", async () => {
+  const { catalog } = serviceHarness({}),
+    schema = catalog.seniorSummary.response;
+  const payload = responseFixture(schema);
+  payload.offer = responseFixture({
+    ...schema.properties.offer,
+    nullable: false,
+  });
+  payload.offer.jobSnapshot = responseFixture({
+    ...schema.properties.offer.properties.jobSnapshot,
+    nullable: false,
+  });
+  const result = await serviceHarness(payload).request("seniorSummary", {});
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.data.offer.title, payload.offer.title);
+  assert.equal(
+    Object.hasOwn(result.data.offer.jobSnapshot, "description"),
+    true,
+  );
+});
+test("agency job create/update and senior detail retain title/description fields", async () => {
+  const { catalog } = serviceHarness({});
+  for (const operation of ["createJob", "saveJob", "orgSenior"]) {
+    const entry = catalog[operation],
+      payload = responseFixture(entry.response),
+      input = {};
+    if (Object.keys(entry.params.properties).length)
+      input.params = responseFixture(entry.params);
+    if (entry.query.required?.length)
+      input.query = responseFixture(entry.query);
+    if (entry.body) {
+      input.body = responseFixture(entry.body);
+      input.body.title = "테스트 일자리";
+      input.body.description = "테스트 설명";
+    }
+    if (entry.idempotent)
+      input.idempotencyKey = "00000000-0000-4000-8000-000000000000";
+    if (operation === "orgSenior") {
+      payload.experiences = [
+        responseFixture(entry.response.oneOf[0].properties.experiences.items),
+      ];
+    }
+    const result = await serviceHarness(payload, entry.status).request(
+      operation,
+      input,
+    );
+    assert.equal(result.ok, true, operation + ": " + JSON.stringify(result));
+  }
+});
+test("shared query hook never exposes its internal React key to any role screen", () => {
+  const exports = {};
+  const code = ts.transpileModule(
+    readFileSync(
+      new URL("../features/service-api/client.tsx", import.meta.url),
+      "utf8",
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    },
+  ).outputText;
+  vm.runInNewContext(code, {
+    exports,
+    require(name) {
+      if (name === "react/jsx-runtime") return {};
+      if (name === "react")
+        return {
+          useState: (initial) => [initial, () => {}],
+          useCallback: (fn) => fn,
+          useEffect: () => {},
+        };
+      if (name === "next/navigation") return { useRouter: () => ({}) };
+      if (name === "./actions") return {};
+      throw Error("Unexpected import " + name);
+    },
+  });
+  for (const operation of ["seniorSummary", "dashboard", "businessMe"]) {
+    const result = exports.useService(operation, {});
+    assert.equal(Object.hasOwn(result, "key"), false);
+    assert.equal(result.loading, true);
+    assert.equal(typeof result.refresh, "function");
+  }
+});
+
+test("multi-choice questions show one required legend, named options and preserve full 0/1 answer submission", () => {
+  const exports = {};
+  const element = (type, props, key) => ({ type, props, key });
+  const code = ts.transpileModule(
+    readFileSync(
+      new URL(
+        "../features/service-api/profile-question-fields.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+    },
+  ).outputText;
+  vm.runInNewContext(code, {
+    exports,
+    require(name) {
+      if (name === "react/jsx-runtime") return { jsx: element, jsxs: element };
+      if (name === "./profile-model") return model;
+      if (name === "../senior/senior.module.css") return {};
+      throw Error("Unexpected import " + name);
+    },
+  });
+  function nodes(root) {
+    return !root
+      ? []
+      : Array.isArray(root)
+        ? root.flatMap(nodes)
+        : typeof root === "object"
+          ? [root, ...nodes(root.props?.children)]
+          : [root];
+  }
+  for (const [questionCode, title] of [
+    ["WORK_SLOTS", "가능한 시간대"],
+    ["WORK_DAYS", "가능한 요일"],
+    ["COMMUTE_MODES", "출퇴근 수단"],
+    ["DIGITAL_TOOLS", "사용할 수 있는 기기·도구"],
+    ["PREFERRED_TASKS", "선호하는 작업"],
+    ["AVOIDED_TASKS", "피하고 싶은 작업"],
+  ]) {
+    const question = {
+      questionCode,
+      responseType: "MULTI_CHOICE",
+      items: ["오전", "오후", "저녁"].map((label, index) => ({
+        code: "CHOICE_" + index,
+        label,
+        hasText: false,
+        options: [],
+      })),
+    };
+    let values = { CHOICE_0: 1 };
+    const tree = exports.ProfileQuestionFields({
+      question,
+      title: "분류명",
+      required: true,
+      levels: values,
+      notes: {},
+      setLevels: (update) => {
+        values = update(values);
+      },
+      setNotes: () => {},
+    });
+    const all = nodes(tree),
+      legends = all.filter((n) => n.type === "legend"),
+      inputs = all.filter((n) => n.type === "input");
+    assert.equal(legends.length, 1);
+    assert.equal(
+      nodes(legends[0])
+        .filter((n) => typeof n === "string")
+        .join(""),
+      title + " (필수)",
+    );
+    assert.equal(inputs.length, 3);
+    assert.equal(
+      all.filter((n) => typeof n === "string" && n.includes("필수")).length,
+      1,
+    );
+    assert.equal(all.includes("선택"), false);
+    inputs[1].props.onChange({ target: { checked: true } });
+    const rows = plain(model.questionPayload(question, values, {}, []));
+    assert.deepEqual(
+      rows.map((row) => row.level),
+      [1, 1, 0],
+    );
   }
 });
