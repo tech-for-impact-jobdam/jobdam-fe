@@ -1482,3 +1482,108 @@ test("interview follow-up disappears after success, stays hidden on editing and 
     1,
   );
 });
+
+test("SCALE_3 without server option rows renders all three choices and submits the selected numeric level", () => {
+  const exports = {},
+    element = (type, props) => ({ type, props });
+  vm.runInNewContext(
+    ts.transpileModule(
+      readFileSync(
+        new URL(
+          "../features/service-api/profile-question-fields.tsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText,
+    {
+      exports,
+      require(name) {
+        if (name === "react/jsx-runtime")
+          return { jsx: element, jsxs: element };
+        if (name === "./profile-model") return model;
+        if (name === "../senior/field") return { Field: () => null };
+        throw Error(name);
+      },
+    },
+  );
+  for (const code of [
+    "HAND_GENERAL",
+    "HAND_FINE",
+    "HAND_REPEAT",
+    "VISION_CHECK",
+    "OFFICE_SKILL_LEVEL",
+  ]) {
+    const question = {
+      questionCode: code,
+      responseType: "SCALE_3",
+      items: [{ code, label: "작업 가능 여부", hasText: false, options: [] }],
+    };
+    let levels = {};
+    const render = () =>
+      exports.ProfileQuestionFields({
+        question,
+        title: "작업",
+        required: true,
+        levels,
+        notes: {},
+        setLevels: (update) => {
+          levels = update(levels);
+        },
+        setNotes() {},
+      })[0];
+    assert.deepEqual(plain(render().props.question.options), [
+      "아니다",
+      "보통이다",
+      "그렇다",
+    ]);
+    for (const [level, label] of [
+      [0, "아니다"],
+      [1, "보통이다"],
+      [2, "그렇다"],
+    ]) {
+      render().props.onChange(code, label);
+      assert.equal(levels[code], level);
+      assert.equal(render().props.answers[code], label);
+      assert.equal(
+        model.questionPayload(question, levels, {}, [])[0].level,
+        level,
+      );
+    }
+    const provided = {
+      ...question,
+      items: [
+        {
+          ...question.items[0],
+          options: [
+            { level: 0, label: "서버 보기0" },
+            { level: 1, label: "서버 보기1" },
+            { level: 2, label: "서버 보기2" },
+          ],
+        },
+      ],
+    };
+    const field = exports.ProfileQuestionFields({
+      question: provided,
+      title: "작업",
+      required: true,
+      levels,
+      notes: {},
+      setLevels() {},
+      setNotes() {},
+    })[0];
+    assert.deepEqual(plain(field.props.question.options), [
+      "서버 보기0",
+      "서버 보기1",
+      "서버 보기2",
+    ]);
+  }
+});

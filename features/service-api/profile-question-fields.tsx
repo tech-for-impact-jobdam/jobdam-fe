@@ -110,7 +110,13 @@ export function ProfileQuestionFields({
             { level: 1, label: "예" },
             { level: 0, label: "아니오" },
           ]
-        : [];
+        : question.responseType === "SCALE_3"
+          ? [
+              { level: 0, label: "아니다" },
+              { level: 1, label: "보통이다" },
+              { level: 2, label: "그렇다" },
+            ]
+          : [];
     const selected =
       options.find((option) => option.level === levels[item.code])?.label || "";
     return (

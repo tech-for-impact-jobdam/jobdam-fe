@@ -6,7 +6,7 @@ export const SeniorAuthContext = createContext({
   hasSession: false,
   registrationPending: false,
   sessionError: null as string | null,
-  allowTestPhones: false,
+  allowTestPhones: true,
 });
 export const useSeniorAuth = () => useContext(SeniorAuthContext);
 export function SeniorAuthProvider({

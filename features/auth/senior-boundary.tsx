@@ -1,11 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { SeniorAuthProvider } from "./senior-context";
-import {
-  SIGNUP_COOKIE,
-  allowsTestPhones,
-  createSeniorAuth,
-} from "./senior-service";
+import { SIGNUP_COOKIE, createSeniorAuth } from "./senior-service";
 import { SeniorShell } from "../senior/shell";
 export async function SeniorAuthBoundary({
   children,
@@ -20,7 +16,7 @@ export async function SeniorAuthBoundary({
         mode: "api",
         hasSession: session.ok && session.data,
         sessionError: session.ok ? null : session.error.message,
-        allowTestPhones: allowsTestPhones(),
+        allowTestPhones: true,
         registrationPending: !!jar.get(SIGNUP_COOKIE)?.value,
       }}
     >

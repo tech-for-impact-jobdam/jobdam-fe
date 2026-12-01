@@ -18,7 +18,7 @@ afterEach(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
 });
-function setup(reply, initial = {}) {
+function setup(reply, initial = {}, role = "SENIOR") {
   process.env.BE_BASE_URL = "https://example.test/api";
   process.env.DEV_API_KEY = "a".repeat(64);
   const values = new Map(Object.entries(initial)),
@@ -40,7 +40,12 @@ function setup(reply, initial = {}) {
     });
     return reply(url, options);
   };
-  return { app: createSeniorAuth(cookies), values, written, calls };
+  return {
+    app: createSeniorAuth(cookies, undefined, role),
+    values,
+    written,
+    calls,
+  };
 }
 const challenge = {
   phoneVerificationId: "2041",
@@ -338,15 +343,16 @@ test("가입 이름은 최신 명세의 50자 제한을 따른다", async () => 
   );
   assert.equal(calls.length, 0);
 });
-test("공용 dev 키가 있는 시니어 예약 번호만 허용하고 키 없는 배포 내부 요청은 차단한다", async () => {
+test("시니어 예약 번호는 키 없는 내부 배포에서도 FE를 통과하며 다른 역할 번호는 차단한다", async () => {
   const { app, calls } = setup(() => Response.json(challenge, { status: 201 }));
   assert.equal((await app.send({ phone: "00000001002" })).ok, true);
   assert.equal((await app.send({ phone: "00000001102" })).ok, true);
   assert.equal((await app.send({ phone: "00000002002" })).ok, false);
   process.env.BE_BASE_URL = "http://backend:4000/api";
   delete process.env.DEV_API_KEY;
-  assert.equal((await app.send({ phone: "00000001002" })).ok, false);
-  assert.equal(calls.length, 2);
+  assert.equal((await app.send({ phone: "00000001002" })).ok, true);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].headers.get("X-Dev-Api-Key"), null);
 });
 test("가입 미리보기 409는 정상 가입으로 오인하지 않고 안내하며 재시도 증명을 유지한다", async () => {
   const { app, values } = setup(
@@ -398,3 +404,43 @@ test("세션 없는 조회와 로그아웃은 BE를 호출하지 않는다", asy
   assert.deepEqual(await app.logout(), { ok: true, data: null });
   assert.equal(calls.length, 0);
 });
+
+for (const [role, prefix] of [
+  ["SENIOR", "1"],
+  ["ORG_STAFF", "2"],
+  ["BUSINESS", "3"],
+]) {
+  test(`${role}: 모든 팀 예약 슬롯만 허용하고 OTP·역할 검증을 유지한다`, async () => {
+    const { app, calls } = setup(
+      () => Response.json(challenge, { status: 201 }),
+      {},
+      role,
+    );
+    process.env.BE_BASE_URL = "http://backend:4000/api";
+    delete process.env.DEV_API_KEY;
+    for (const group of ["0", "1"])
+      for (let slot = 0; slot < 10; slot++)
+        assert.equal(
+          (
+            await app.send({
+              phone: `0000000${prefix}${group}0${slot}`,
+              authType: "LOGIN",
+            })
+          ).ok,
+          true,
+        );
+    for (const phone of [
+      "00000000000",
+      `0000000${prefix}202`,
+      "01112345678",
+      "0101234",
+      "000000010020",
+      ...["1", "2", "3"]
+        .filter((p) => p !== prefix)
+        .map((p) => `0000000${p}002`),
+    ])
+      assert.equal((await app.send({ phone, authType: "LOGIN" })).ok, false);
+    assert.equal(calls.length, 20);
+    assert.ok(calls.every((call) => call.json.role === role));
+  });
+}
