@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { Heart, JobRegion } from "./job-presentation";
+import { DeadlineNotice } from "../senior/deadline-notice";
+import { useState, useEffect, useRef } from "react";
 import { useSeniorAuth } from "../auth/senior-context";
 import { ApiProfileContent } from "./profile";
 import { CompletionStatus } from "./profile";
@@ -32,31 +34,52 @@ export function Pager({
   nextCursor,
   next,
   back,
+  count,
+  total,
+  unit = "명",
 }: {
   page: number;
   nextCursor: string | null;
   next: (v: string) => void;
   back: () => void;
+  count?: number;
+  total?: number;
+  unit?: string;
 }) {
   return (
-    <nav aria-label="목록 페이지">
-      <button
-        type="button"
-        className="button"
-        disabled={page === 1}
-        onClick={back}
-      >
-        이전
-      </button>
-      <span> {page} 페이지 </span>
-      <button
-        type="button"
-        className="button"
-        disabled={!nextCursor}
-        onClick={() => nextCursor && next(nextCursor)}
-      >
-        다음
-      </button>
+    <nav className="match-pagination" aria-label="목록 페이지">
+      {count !== undefined && (
+        <span role="status">
+          {total !== undefined
+            ? `${total}${unit} 중 ${count ? (page - 1) * 10 + 1 : 0}–${count ? (page - 1) * 10 + count : 0}${unit}`
+            : `이번 페이지 ${count}${unit}`}
+        </span>
+      )}
+      <div>
+        <button
+          type="button"
+          className="button"
+          disabled={page === 1}
+          onClick={back}
+        >
+          이전
+        </button>
+        <span>
+          {page}
+          {total !== undefined
+            ? ` / ${Math.max(1, Math.ceil(total / 10))}`
+            : ""}{" "}
+          페이지
+        </span>
+        <button
+          type="button"
+          className="button"
+          disabled={!nextCursor}
+          onClick={() => nextCursor && next(nextCursor)}
+        >
+          다음
+        </button>
+      </div>
     </nav>
   );
 }
@@ -100,9 +123,8 @@ function JobsPage({ only }: { only: boolean }) {
               <h2>{job.title}</h2>
               <p>{job.description}</p>
               <p>
-                {job.regionLabel} · {schedule(job)}
+                {[job.regionLabel, schedule(job)].filter(Boolean).join(" · ")}
               </p>
-              <p>남은 인원 {job.remaining}명</p>
               <Link className={s.button} href={`/senior/jobs/${job.id}`}>
                 업무·조건 보기
               </Link>
@@ -123,10 +145,12 @@ function ApiInterest({
   id,
   interested,
   refresh,
+  detail = false,
 }: {
   id: string;
   interested: boolean;
   refresh: () => void;
+  detail?: boolean;
 }) {
   const mutation = useMutation(),
     auth = useSeniorAuth();
@@ -134,7 +158,8 @@ function ApiInterest({
     <>
       <button
         type="button"
-        className={s.secondary}
+        className={`${detail ? s.button : s.secondary} ${jobsStyle.interestButton}`}
+        aria-pressed={interested}
         disabled={mutation.pending}
         onClick={() =>
           mutation.run(async () => {
@@ -148,7 +173,8 @@ function ApiInterest({
           })
         }
       >
-        {interested ? "관심 취소" : "♡ 관심 등록"}
+        <Heart selected={interested} />
+        {interested ? "관심 취소" : "관심 등록"}
       </button>
       {mutation.message && <p role="status">{mutation.message}</p>}
     </>
@@ -173,8 +199,14 @@ export function ApiJobDetail({ id }: { id: string }) {
               <div>
                 <dt>근무지역</dt>
                 <dd>
+                  <JobRegion regionId={job.regionId} />
+                </dd>
+              </div>
+              <div>
+                <dt>근무장소</dt>
+                <dd>
                   {[job.address, job.addressDetail].filter(Boolean).join(" ") ||
-                    "담당 기관 확인"}
+                    "미등록"}
                 </dd>
               </div>
               <div>
@@ -197,14 +229,30 @@ export function ApiJobDetail({ id }: { id: string }) {
           </section>
           <section className={s.card}>
             <h2>근무조건</h2>
-            <p>
-              {job.qualificationNote || "담당 기관에 근무조건을 확인해 주세요."}
-            </p>
-            <p>{job.scheduleNote}</p>
-            <h3>받을 수 있는 지원</h3>
-            <p>{job.supportNote || "담당 기관 확인"}</p>
+            <dl className={s.jobRequirements}>
+              <div>
+                <dt>근무조건</dt>
+                <dd>
+                  {job.qualificationNote ||
+                    (job.requirements.length
+                      ? "세부 조건 정보 미제공"
+                      : "등록된 조건 없음")}
+                </dd>
+              </div>
+              {job.scheduleNote && (
+                <div>
+                  <dt>일정 안내</dt>
+                  <dd>{job.scheduleNote}</dd>
+                </div>
+              )}
+              <div className={s.jobSupport}>
+                <dt>받을 수 있는 지원</dt>
+                <dd>{job.supportNote || "미등록"}</dd>
+              </div>
+            </dl>
           </section>
           <ApiInterest
+            detail
             id={id}
             interested={job.interested}
             refresh={query.refresh}
@@ -218,59 +266,59 @@ export function ApiJobDetail({ id }: { id: string }) {
   );
 }
 export function ApiHome() {
-  const profile = useService("seniorProfile", {});
-  const definitions = useService("profileQuestions", {});
-  const query = useService("seniorSummary", {}),
+  const profile = useService("seniorProfile", {}),
+    definitions = useService("profileQuestions", {}),
+    query = useService("seniorSummary", {}),
     data = query.data;
+  const error = query.error || profile.error || definitions.error;
   return (
     <>
-      <LoadState {...query} retry={query.refresh} />
-      {data && (
+      <LoadState
+        loading={
+          !error && (query.loading || profile.loading || definitions.loading)
+        }
+        error={error}
+        retry={() => {
+          [query, profile, definitions]
+            .filter((q) => q.error)
+            .forEach((q) => q.refresh());
+        }}
+      />
+      {data && profile.data && (
         <>
           <h1>
             {data.displayName
               ? `${data.displayName}님, 안녕하세요.`
               : "나의 JOB담"}
           </h1>
-          <LoadState {...profile} retry={profile.refresh} />
-          {profile.data && (
-            <CompletionStatus
-              value={profile.data.completeness}
-              fields={definitions.data?.fields}
-            />
-          )}
           {data.offer ? (
+            <Offer
+              key={data.offer.id}
+              id={data.offer.id}
+              refreshSummary={query.refresh}
+              embedded
+            />
+          ) : data.homeState === "UNDER_REVIEW" ? (
             <section className={`${s.card} ${s.highlight}`}>
-              <span className={s.badge}>{label(data.offer.status)}</span>
-              <h2>{data.offer.title}</h2>
-              <Link href="/senior/assignment" className={s.button}>
-                {data.offer.status === "ACCEPTED"
-                  ? "일자리 자세히 보기"
-                  : "배정 제안 확인하기"}
-              </Link>
+              <span className={s.badge}>지원 완료</span>
+              <h2>심사 중입니다</h2>
+              <p>
+                담당 기관에서
+                <br />
+                일자리 지원 대상인지 확인하고 있어요.
+              </p>
+              <p className={s.muted}>결과가 나오면 알려드릴게요.</p>
             </section>
           ) : (
-            <section className={`${s.card} ${s.highlight}`}>
-              <h2>
-                {data.homeState === "CONFIRMED"
-                  ? "일자리가 확정됐어요."
-                  : data.homeState === "OFFERED"
-                    ? "배정 제안을 확인해 주세요."
-                    : data.homeState === "UNDER_REVIEW"
-                      ? "지원 내용을 확인하고 있어요."
-                      : data.homeState === "WAITING_ASSIGNMENT"
-                        ? "일자리 배정을 기다리고 있어요."
-                        : "내 프로필을 확인해 주세요."}
-              </h2>
-              <p>신청 상태: {label(data.applicationStatus)}</p>
-              <Link href="/senior/profile" className={s.button}>
-                내 정보 보기
-              </Link>
-            </section>
+            <>
+              {!profile.data.completeness.isComplete && <DeadlineNotice />}
+              <CompletionStatus
+                value={profile.data.completeness}
+                fields={definitions.data?.fields}
+                home
+              />
+            </>
           )}
-          <Link href="/senior/jobs" className={s.secondary}>
-            일자리 살펴보기
-          </Link>
         </>
       )}
     </>
@@ -301,15 +349,17 @@ export function ApiAssignment() {
 function Offer({
   id,
   refreshSummary,
+  embedded = false,
 }: {
   id: string;
   refreshSummary: () => void;
+  embedded?: boolean;
 }) {
   const query = useService("seniorOffer", { params: { offerId: id } }),
     mutation = useMutation(),
     [read, setRead] = useState(false),
-    [rejecting, setRejecting] = useState(false),
     [reason, setReason] = useState("");
+  const rejectDialog = useRef<HTMLDialogElement>(null);
   const [fallbackJob, setFallbackJob] = useState<
     ServiceData["seniorJob"] | null
   >(null);
@@ -339,7 +389,7 @@ function Offer({
         }
         throw error;
       }
-      setRejecting(false);
+      rejectDialog.current?.close();
       query.refresh();
       refreshSummary();
     });
@@ -349,30 +399,68 @@ function Offer({
       <LoadState {...query} retry={query.refresh} />
       {offer && (
         <>
-          <h1>{job?.title || "배정 제안"}</h1>
-          <span className={s.badge}>{label(offer.status)}</span>
-          <p>{offer.proposalNote}</p>
+          {embedded ? (
+            <h2>{job?.title || "배정 제안"}</h2>
+          ) : (
+            <h1>{job?.title || "배정 제안"}</h1>
+          )}
+          <p className={`${s.eyebrow} ${s.proposalIntro}`}>
+            담당 기관이 제안한 일자리
+          </p>
+          <span
+            className={`${s.badge} ${offer.status === "PROPOSED" ? s.pendingBadge : ""}`}
+          >
+            {offer.status === "PROPOSED" ? "수락 대기" : label(offer.status)}
+          </span>
+          {offer.status === "PROPOSED" && <DeadlineNotice proposal />}
           {!offer.jobSnapshot && !fallbackJob && (
             <OfferJobLookup id={offer.jobId} ready={setFallbackJob} />
           )}
           {job ? (
-            <section className={s.card}>
-              <h2>하는 일</h2>
-              <p>{job.description}</p>
-              <dl>
-                <dt>장소</dt>
-                <dd>
-                  {[job.address, job.addressDetail].filter(Boolean).join(" ") ||
-                    "담당 기관 확인"}
-                </dd>
-                <dt>요일·시간</dt>
-                <dd>{schedule(job)}</dd>
-                <dt>보수</dt>
-                <dd>{pay(job)}</dd>
-              </dl>
-              <h2>받을 수 있는 지원</h2>
-              <p>{job.supportNote || "담당 기관 확인"}</p>
-            </section>
+            <>
+              <section className={s.card}>
+                <h2>하는 일</h2>
+                <p>{job.description}</p>
+              </section>
+              <details className={s.proposalDetails}>
+                <summary>자세히 보기</summary>
+                <section className={s.card} aria-label="제안 일자리 근무 정보">
+                  <dl className={s.jobFacts}>
+                    <div>
+                      <dt>근무장소</dt>
+                      <dd>
+                        {[job.address, job.addressDetail]
+                          .filter(Boolean)
+                          .join(" ") || "담당 기관 확인"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>요일·시간</dt>
+                      <dd>{schedule(job)}</dd>
+                    </div>
+                    <div>
+                      <dt>보수</dt>
+                      <dd>{pay(job)}</dd>
+                    </div>
+                  </dl>
+                </section>
+                <section className={s.card}>
+                  <h2>근무조건</h2>
+                  <dl className={s.jobFacts}>
+                    <div>
+                      <dt>받을 수 있는 지원</dt>
+                      <dd>{job.supportNote || "담당 기관 확인"}</dd>
+                    </div>
+                  </dl>
+                </section>
+                {offer.proposalNote && (
+                  <section className={s.card}>
+                    <h2>담당 기관 안내</h2>
+                    <p>{offer.proposalNote}</p>
+                  </section>
+                )}
+              </details>
+            </>
           ) : (
             <p>근무조건을 불러오지 못했어요. 담당 기관에 확인해 주세요.</p>
           )}
@@ -386,51 +474,71 @@ function Offer({
                 />
                 근무조건을 확인했어요.
               </label>
-              <button
-                className={s.button}
-                disabled={mutation.pending || !read || !job}
-                onClick={() => respond(true)}
+              <div className={s.nav}>
+                <button
+                  className={s.secondary}
+                  disabled={mutation.pending}
+                  onClick={() => rejectDialog.current?.showModal()}
+                >
+                  거절하기
+                </button>
+                <button
+                  className={s.button}
+                  disabled={mutation.pending || !read || !job}
+                  onClick={() => respond(true)}
+                >
+                  수락하기
+                </button>
+              </div>
+              <dialog
+                ref={rejectDialog}
+                className={s.dialog}
+                aria-labelledby="reject-title"
               >
-                제안을 수락할게요
-              </button>
-              <button
-                className={s.secondary}
-                disabled={mutation.pending}
-                onClick={() => setRejecting(true)}
-              >
-                제안을 거절할게요
-              </button>
-              {rejecting && (
-                <section className={s.card}>
-                  <label className={s.field}>
-                    거절 사유
-                    <textarea
-                      maxLength={255}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </label>
-                  <button
-                    className={s.button}
-                    disabled={mutation.pending}
-                    onClick={() => respond(false)}
-                  >
-                    거절 사유 보내기
-                  </button>
+                <h2 id="reject-title">배정을 거절하시겠어요?</h2>
+                <p>
+                  거절한 일자리는 다시 제안하지 않으며, 다음 회차의 재배정은
+                  보장되지 않아요.
+                </p>
+                <label className={s.field}>
+                  거절 사유
+                  <textarea
+                    maxLength={255}
+                    required
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </label>
+                {mutation.message && (
+                  <p role="alert" className={s.error}>
+                    {mutation.message}
+                  </p>
+                )}
+                <div className={s.nav}>
                   <button
                     className={s.secondary}
-                    onClick={() => setRejecting(false)}
+                    disabled={mutation.pending}
+                    onClick={() => rejectDialog.current?.close()}
                   >
                     취소
                   </button>
-                </section>
-              )}
+                  <button
+                    className={s.danger}
+                    disabled={mutation.pending}
+                    onClick={() => respond(false)}
+                  >
+                    거절하기
+                  </button>
+                </div>
+              </dialog>
             </>
           )}
           {mutation.message && <p role="alert">{mutation.message}</p>}
-          <Link href="/senior/home" className={s.secondary}>
-            홈으로
-          </Link>
+          {!embedded && (
+            <Link href="/senior/home" className={s.secondary}>
+              홈으로
+            </Link>
+          )}
         </>
       )}
     </>
@@ -440,47 +548,69 @@ export function ApiProfile() {
   return <ApiProfileContent />;
 }
 export function Consents() {
-  const query = useService("seniorConsents", {}),
-    mutation = useMutation(),
-    [open, setOpen] = useState(false);
+  const query = useService("seniorConsents", {});
   return (
     <section className={s.card}>
-      <h2>약관·동의</h2>
-      <LoadState {...query} retry={query.refresh} />
-      {query.data && (
-        <>
-          <p>이용약관: {query.data.consents.terms ? "동의" : "미동의"}</p>
-          <p>
-            개인정보 수집·이용:{" "}
-            {query.data.consents.privacy ? "동의" : "미동의"}
-          </p>
-          <label className={s.check}>
-            <input
-              type="checkbox"
-              checked={query.data.consents.marketing}
-              disabled={mutation.pending}
-              onChange={(e) => {
-                const marketing = e.target.checked;
-                mutation.run(async () => {
-                  await service("saveConsents", { body: { marketing } });
-                  query.refresh();
-                  mutation.setMessage("동의 설정을 저장했어요.");
-                });
-              }}
-            />
-            [선택] 서비스 소식·혜택 안내
-          </label>
-          <button className={s.textButton} onClick={() => setOpen((v) => !v)}>
-            동의 변경 이력 {open ? "닫기" : "보기"}
-          </button>
-          {open && <ConsentEvents />}
-        </>
-      )}
-      {mutation.message && <p role="status">{mutation.message}</p>}
+      <details>
+        <summary>약관·동의</summary>
+        <LoadState {...query} retry={query.refresh} />
+        {query.data && (
+          <>
+            <div className={s.consentRow}>
+              <span>이용약관</span>
+              <span className={s.badge}>
+                {query.data.consents.terms ? "동의 완료" : "미동의"}
+              </span>
+            </div>
+            <div className={s.consentRow}>
+              <span>개인정보 이용</span>
+              <span className={s.badge}>
+                {query.data.consents.privacy ? "동의 완료" : "미동의"}
+              </span>
+            </div>
+            <details>
+              <summary>어르신 서비스 이용약관 보기</summary>
+              <p>
+                본인의 경험·희망조건을 작성하고 일자리를 살펴볼 수 있습니다.
+                관심 등록은 지원이나 배치 확정과 구분됩니다.
+              </p>
+            </details>
+            <details>
+              <summary>개인정보 수집·이용 내용 보기</summary>
+              <p>
+                이름과 인증 연락처는 계정 관리에 이용합니다. 프로필은 본인과
+                담당 기관이 확인합니다. 업무 정보의 외부 공개는 별도 동의를
+                받습니다.
+              </p>
+            </details>
+            <ConsentHistory />
+          </>
+        )}
+      </details>
     </section>
   );
 }
-export function ConsentEvents({ purpose }: { purpose?: string } = {}) {
+export function ConsentHistory({ purpose }: { purpose?: string } = {}) {
+  const query = useService("consentEvents", { query: { limit: 10 } });
+  const count = query.data?.items.filter((event) =>
+    purpose ? event.purpose === purpose : event.purpose !== "PUBLIC_PROFILE",
+  ).length;
+  return (
+    <details>
+      <summary>
+        {purpose ? "프로필 공개 동의 이력" : "동의 변경 이력"}
+        {count !== undefined
+          ? ` (${count}${query.data?.nextCursor ? "+" : ""})`
+          : ""}
+      </summary>
+      <ConsentEvents purpose={purpose} excludePublic={!purpose} />
+    </details>
+  );
+}
+export function ConsentEvents({
+  purpose,
+  excludePublic = false,
+}: { purpose?: string; excludePublic?: boolean } = {}) {
   const cursor = useCursor(),
     query = useService("consentEvents", {
       query: { limit: 10, ...(cursor.cursor ? { cursor: cursor.cursor } : {}) },
@@ -497,7 +627,9 @@ export function ConsentEvents({ purpose }: { purpose?: string } = {}) {
       {query.data && (
         <>
           {!query.data.items.filter(
-            (event) => !purpose || event.purpose === purpose,
+            (event) =>
+              (!purpose || event.purpose === purpose) &&
+              (!excludePublic || event.purpose !== "PUBLIC_PROFILE"),
           ).length && <p>동의 변경 기록이 없어요.</p>}
           <ul>
             {query.data.items

@@ -24,41 +24,57 @@ const kinds: Record<Kind, string> = {
   LICENSE: "자격·면허",
 };
 const fields: Record<string, string> = {
-  title: "일·역할 또는 교육·자격 이름",
-  organizationName: "기관·회사 이름",
+  title: "맡았던 일·역할",
+  organizationName: "직장·기관명",
   periodRange: "경험 기간",
   acquiredYear: "취득연도",
   periodNote: "교육기간·이수시간",
-  description: "직접 하신 일과 내용",
-  skills: "할 수 있는 일",
+  description: "직접 해본 일",
+  skills: "할 수 있는 작업·역량",
   categoryItemCode: "관련 업무",
 };
 export function ApiExperience() {
-  const [kind, setKind] = useState<Kind>("CAREER"),
-    query = useService("experiences", { query: { type: kind } });
+  const [tab, setTab] = useState(0);
+  const query = useService("experiences", {});
   return (
     <>
       <h1>경력·경험</h1>
-      <div className={s.tabs} role="tablist" aria-label="경험 종류">
-        {Object.entries(kinds).map(([key, name]) => (
+      <div className={s.tabs} role="tablist" aria-label="경력과 서류">
+        {["경력·경험", "교육·자격", "증빙서류"].map((name, index) => (
           <button
+            key={name}
             role="tab"
-            key={key}
-            aria-selected={kind === key}
-            onClick={() => setKind(key as Kind)}
+            aria-selected={tab === index}
+            onClick={() => setTab(index)}
           >
             {name}
           </button>
         ))}
       </div>
       <LoadState {...query} retry={query.refresh} />
-      {query.data && (
-        <ExperienceList
-          key={kind}
-          kind={kind}
-          items={query.data.experiences}
-          refresh={query.refresh}
-        />
+      {tab === 2 ? (
+        <section className={s.card}>
+          <h2>증빙서류</h2>
+          <p>서류 등록과 OCR 연결을 준비 중이에요.</p>
+          {query.data?.experiences
+            .filter((item) => item.hasFile)
+            .map((item) => (
+              <p key={item.id}>{item.title} · 증빙서류 등록됨</p>
+            ))}
+        </section>
+      ) : (
+        query.data && (
+          <ExperienceList
+            key={tab}
+            kind={tab === 1 ? "EDUCATION" : "CAREER"}
+            items={query.data.experiences.filter((item) =>
+              tab === 1
+                ? ["EDUCATION", "LICENSE"].includes(item.experienceType)
+                : ["CAREER", "LIFE"].includes(item.experienceType),
+            )}
+            refresh={query.refresh}
+          />
+        )
       )}
       <Link href="/senior/profile" className={s.textButton}>
         내 정보로
@@ -127,7 +143,7 @@ function ExperienceList({
       ) : (
         <ExperienceEditor
           key={editor?.id ?? "new"}
-          kind={kind}
+          kind={editor?.experienceType ?? kind}
           item={editor}
           onClose={() => setEditor(undefined)}
           refresh={() => {
@@ -185,18 +201,36 @@ function ExperienceEditor({
 }) {
   const [values, setValues] = useState<Record<string, unknown>>(item ?? {}),
     m = useMutation(),
-    [uncertain, setUncertain] = useState(false);
-  const names = Object.keys(fields).filter(
+    [uncertain, setUncertain] = useState(false),
+    [step, setStep] = useState(0),
+    [entryKind, setEntryKind] = useState(kind);
+  const names = (
+    entryKind === "CAREER" || entryKind === "LIFE"
+      ? [
+          "organizationName",
+          "title",
+          "description",
+          "periodRange",
+          "skills",
+          "categoryItemCode",
+        ]
+      : entryKind === "EDUCATION"
+        ? ["title", "periodNote", "organizationName", "description", "skills"]
+        : ["title", "organizationName", "acquiredYear", "description", "skills"]
+  ).filter(
     (k) =>
-      (k !== "periodRange" || ["CAREER", "LIFE"].includes(kind)) &&
-      (k !== "acquiredYear" || ["EDUCATION", "LICENSE"].includes(kind)) &&
-      (k !== "periodNote" || kind === "EDUCATION"),
+      (k !== "periodRange" || ["CAREER", "LIFE"].includes(entryKind)) &&
+      (k !== "acquiredYear" || ["EDUCATION", "LICENSE"].includes(entryKind)) &&
+      (k !== "periodNote" || entryKind === "EDUCATION"),
   );
   return (
     <form
-      className={s.card}
       onSubmit={(e) => {
         e.preventDefault();
+        if (step < names.length - 1) {
+          setStep(step + 1);
+          return;
+        }
         m.run(async () => {
           if (!String(values.title ?? "").trim())
             throw Error("이름을 입력해 주세요.");
@@ -220,7 +254,7 @@ function ExperienceEditor({
                     {
                       ...body,
                       title: String(values.title).trim(),
-                      experienceType: kind,
+                      experienceType: entryKind,
                       source: "SELF",
                     } as ProfileInputs["createExperiences"]["body"]["experiences"][number],
                   ],
@@ -236,15 +270,43 @@ function ExperienceEditor({
         });
       }}
     >
-      <h2>
-        {kinds[kind]} {item ? "수정" : "추가"}
-      </h2>
+      {!item && step === 0 && (
+        <div className={s.tabs} role="tablist" aria-label="등록 종류">
+          {(kind === "CAREER"
+            ? (["CAREER", "LIFE"] as const)
+            : (["EDUCATION", "LICENSE"] as const)
+          ).map((type) => (
+            <button
+              type="button"
+              key={type}
+              role="tab"
+              aria-selected={entryKind === type}
+              onClick={() => setEntryKind(type)}
+            >
+              {kinds[type]}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className={s.muted}>
+        {step + 1} / {names.length}
+      </p>
       <fieldset disabled={m.pending || uncertain}>
-        {names.map((name) => (
+        {names.slice(step, step + 1).map((name) => (
           <ContractInput
             key={name}
             name={name}
-            title={fields[name]}
+            title={
+              name === "title" && entryKind === "EDUCATION"
+                ? "교육과정명"
+                : name === "title" && entryKind === "LICENSE"
+                  ? "자격증·면허명"
+                  : name === "organizationName" && entryKind === "EDUCATION"
+                    ? "교육기관"
+                    : name === "organizationName" && entryKind === "LICENSE"
+                      ? "자격 발급기관"
+                      : fields[name]
+            }
             schema={
               metadata.experience[
                 name as keyof typeof metadata.experience
@@ -256,9 +318,19 @@ function ExperienceEditor({
           />
         ))}
       </fieldset>
-      <button className={s.button} disabled={m.pending || uncertain}>
-        저장
-      </button>
+      <div className={s.nav}>
+        <button
+          className={s.secondary}
+          type="button"
+          disabled={m.pending || step === 0}
+          onClick={() => setStep(step - 1)}
+        >
+          이전
+        </button>
+        <button className={s.button} disabled={m.pending || uncertain}>
+          {step === names.length - 1 ? "저장" : "다음"}
+        </button>
+      </div>
       <button
         className={s.secondary}
         type="button"

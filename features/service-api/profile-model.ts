@@ -104,3 +104,24 @@ export const basicLabels: Record<string, string> = {
   preferredTaskNote: "하고 싶은 일을 더 알려주세요",
   avoidedTaskNote: "피하고 싶은 일을 더 알려주세요",
 };
+
+// Leaving an unfinished question must not prevent retaining earlier saved answers.
+export function canSaveOnExit(
+  kind: "basic" | "region" | "question" | "story",
+  value: unknown,
+  consent = true,
+) {
+  if (kind === "story")
+    return typeof value === "string" && value.trim().length > 0 && consent;
+  if (kind === "question")
+    return (
+      Array.isArray(value) &&
+      value.length > 0 &&
+      value.every((level) => Number.isInteger(level))
+    );
+  if (kind === "region")
+    return value === true || (Array.isArray(value) && value.length > 0);
+  return (
+    value !== null && value !== undefined && String(value).trim().length > 0
+  );
+}

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { schedule } from "../features/service-api/job-format.ts";
+import { toggleOption } from "../features/senior/questions.ts";
 const metadata = JSON.parse(
   readFileSync(
     new URL("../features/service-api/profile-metadata.json", import.meta.url),
@@ -453,6 +455,7 @@ test("shared query hook never exposes its internal React key to any role screen"
         };
       if (name === "next/navigation") return { useRouter: () => ({}) };
       if (name === "./actions") return {};
+      if (name === "./job-format") return { schedule };
       throw Error("Unexpected import " + name);
     },
   });
@@ -484,11 +487,36 @@ test("multi-choice questions show one required legend, named options and preserv
       },
     },
   ).outputText;
+  const fieldExports = {};
+  const fieldCode = ts.transpileModule(
+    readFileSync(
+      new URL("../features/senior/field.tsx", import.meta.url),
+      "utf8",
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    },
+  ).outputText;
+  vm.runInNewContext(fieldCode, {
+    exports: fieldExports,
+    require(name) {
+      if (name === "react/jsx-runtime") return { jsx: element, jsxs: element };
+      if (name === "./questions") return { toggleOption };
+      if (name === "./answer-detail") return { AnswerDetail: () => null };
+      if (name === "./senior.module.css") return { default: {} };
+      throw Error("Unexpected Field import " + name);
+    },
+  });
   vm.runInNewContext(code, {
     exports,
     require(name) {
       if (name === "react/jsx-runtime") return { jsx: element, jsxs: element };
       if (name === "./profile-model") return model;
+      if (name === "../senior/field") return fieldExports;
       if (name === "../senior/senior.module.css") return {};
       throw Error("Unexpected import " + name);
     },
@@ -499,7 +527,14 @@ test("multi-choice questions show one required legend, named options and preserv
       : Array.isArray(root)
         ? root.flatMap(nodes)
         : typeof root === "object"
-          ? [root, ...nodes(root.props?.children)]
+          ? [
+              root,
+              ...nodes(
+                typeof root.type === "function"
+                  ? root.type(root.props)
+                  : root.props?.children,
+              ),
+            ]
           : [root];
   }
   for (const [questionCode, title] of [
@@ -540,7 +575,7 @@ test("multi-choice questions show one required legend, named options and preserv
       nodes(legends[0])
         .filter((n) => typeof n === "string")
         .join(""),
-      title + " (필수)",
+      title + " 필수",
     );
     assert.equal(inputs.length, 3);
     assert.equal(
@@ -556,3 +591,287 @@ test("multi-choice questions show one required legend, named options and preserv
     );
   }
 });
+
+test("completion fallback matches BE counting rules and prefers the server percentage", () => {
+  const { completionPercent } = load(
+    "../features/service-api/profile-completion.ts",
+  );
+  const fields = Array.from({ length: 16 }, (_, index) => ({
+    code:
+      index === 0
+        ? "WORK_REGION"
+        : index === 1
+          ? "COMPETENCY"
+          : "FIELD_" + index,
+    name: "문항",
+    category: "분류",
+    isRequired: true,
+    questions:
+      index < 2
+        ? []
+        : [
+            {
+              questionCode: "Q_" + index,
+              responseType: "YES_NO",
+              items: [
+                {
+                  code: "ITEM_" + index,
+                  label: "질문",
+                  hasText: false,
+                  options: [],
+                },
+              ],
+            },
+          ],
+  }));
+  fields.push({
+    code: "NOT_INPUTTABLE",
+    name: "자동 정보",
+    category: "분류",
+    isRequired: true,
+    questions: [],
+  });
+  const value = {
+    isComplete: false,
+    missingBasicInfo: [],
+    missingFields: fields.slice(0, 11).map((field) => field.code),
+  };
+  assert.equal(completionPercent(value, fields), 42); // 8/19, rounded down
+  assert.equal(completionPercent({ ...value, percent: 73 }, fields), 73);
+  assert.equal(
+    completionPercent({ ...value, isComplete: true, missingFields: [] }, []),
+    100,
+  );
+  assert.equal(completionPercent(value, []), undefined);
+  assert.equal(
+    completionPercent({ ...value, missingFields: ["UNKNOWN_FIELD"] }, fields),
+    undefined,
+  );
+});
+
+test("API completion card shows FE fallback progress without the temporary missing-field list", () => {
+  const exports = {},
+    element = (type, props, key) => ({ type, props, key });
+  const source =
+    readFileSync(
+      new URL("../features/service-api/profile.tsx", import.meta.url),
+      "utf8",
+    ) + "\nexport { ProfileContent };";
+  const code = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const { completionPercent } = load(
+    "../features/service-api/profile-completion.ts",
+  );
+  function SummaryMarker() {}
+  vm.runInNewContext(code, {
+    exports,
+    require(name) {
+      if (name === "react/jsx-runtime") return { jsx: element, jsxs: element };
+      if (name === "react")
+        return { useState: (initial) => [initial, () => {}] };
+      if (name === "next/navigation") return { useRouter: () => ({}) };
+      if (name === "./client")
+        return { useMutation: () => ({}), label: (value) => value };
+      if (name === "./profile-model") return model;
+      if (name === "./profile-completion") return { completionPercent };
+      if (name === "./profile-summary")
+        return { ProfileSummary: SummaryMarker };
+      if (name === "./profile-metadata.json") return metadata;
+      return {};
+    },
+  });
+  function nodes(root) {
+    return !root
+      ? []
+      : Array.isArray(root)
+        ? root.flatMap(nodes)
+        : typeof root === "object"
+          ? [root, ...nodes(root.props?.children)]
+          : [root];
+  }
+  const fields = [
+    { code: "WORK_REGION", name: "근무지역", isRequired: true, questions: [] },
+  ];
+  const completion = {
+    isComplete: false,
+    missingBasicInfo: [],
+    missingFields: ["WORK_REGION"],
+  };
+  const card = nodes(
+    exports.CompletionStatus({ value: completion, fields, home: true }),
+  );
+  assert.equal(card.find((node) => node.type === "progress").props.value, 75);
+  assert.ok(card.includes("프로필 작성 중"));
+  assert.equal(
+    card.some((node) => node.type === "ul"),
+    false,
+  );
+  const { catalog } = serviceHarness({}),
+    profile = responseFixture(catalog.seniorProfile.response);
+  profile.profileId = "123";
+  profile.completeness = completion;
+  const incomplete = nodes(
+    exports.ProfileContent({ profile, fields, regions: [], refresh: () => {} }),
+  );
+  assert.equal(
+    incomplete.some((node) => node.type === SummaryMarker),
+    false,
+  );
+  assert.equal(incomplete.includes("기본정보"), false);
+  assert.equal(incomplete.includes("내가 알려드린 정보"), false);
+});
+
+test("job schedule omits absent time slots without placeholder hyphens", () => {
+  assert.equal(
+    schedule({
+      workDays: ["MON", "WED"],
+      timeSlot: null,
+      workStartTime: "09:00:00",
+      workEndTime: "12:00:00",
+    }),
+    "월·수 09:00~12:00",
+  );
+  assert.equal(
+    schedule({
+      workDays: ["FRI"],
+      timeSlot: "AFTERNOON",
+      workStartTime: "13:00:00",
+      workEndTime: "16:00:00",
+    }),
+    "금 오후 13:00~16:00",
+  );
+  assert.equal(schedule({ workDays: [], timeSlot: null }), "");
+});
+
+test("exit save retains prior answers without validating an unfinished current question", () => {
+  assert.equal(model.canSaveOnExit("story", "", false), false);
+  assert.equal(model.canSaveOnExit("story", "입력 중", false), false);
+  assert.equal(model.canSaveOnExit("story", "답변 완료", true), true);
+  assert.equal(model.canSaveOnExit("basic", null), false);
+  assert.equal(model.canSaveOnExit("region", []), false);
+  assert.equal(model.canSaveOnExit("region", true), true);
+  assert.equal(model.canSaveOnExit("question", [undefined]), false);
+  assert.equal(model.canSaveOnExit("question", [1, undefined]), false);
+  assert.equal(model.canSaveOnExit("question", [0, 0]), true);
+});
+
+for (const audience of ["org", "business"]) {
+  test(`${audience} login ignores leftover signup proof and submits LOGIN OTP`, async () => {
+    const exports = {},
+      calls = [];
+    const element = (type, props) => ({ type, props });
+    const draft = {
+      company: "테스트 기관",
+      contact: "테스트 담당자",
+      email: "",
+      phone: audience === "org" ? "00000002002" : "00000003002",
+      verified: true,
+    };
+    let stateIndex = 0,
+      pending;
+    const code = ts.transpileModule(
+      readFileSync(
+        new URL("../features/service-api/desktop-auth.tsx", import.meta.url),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText;
+    vm.runInNewContext(code, {
+      exports,
+      require(name) {
+        if (name === "react/jsx-runtime")
+          return { jsx: element, jsxs: element };
+        if (name === "react")
+          return {
+            useState: (initial) => [
+              stateIndex++ === 0 ? draft.phone : initial,
+              () => {},
+            ],
+            useRef: (value) => ({ current: value }),
+            useEffect: () => {},
+          };
+        if (name === "next/navigation")
+          return {
+            usePathname: () => `/${audience}/login`,
+            useSearchParams: () => new URLSearchParams(),
+            useRouter: () => ({
+              push: () => {
+                throw Error("Login must not navigate to signup terms");
+              },
+            }),
+          };
+        if (name === "./desktop-context")
+          return {
+            useDesktopApi: () => ({ audience, registrationPending: true }),
+            useDesktopSignupDraft: () => ({ draft, setDraft: () => {} }),
+          };
+        if (name === "./return-path")
+          return { safeReturnPath: () => `/${audience}` };
+        if (name === "./client")
+          return {
+            useMutation: () => ({
+              pending: false,
+              run: (work) => {
+                pending = work();
+              },
+              setMessage: () => {},
+            }),
+          };
+        if (name === "../auth/desktop-actions")
+          return {
+            sendDesktopOtp: async (role, input) => {
+              calls.push({ role, input });
+              return {
+                ok: true,
+                data: {
+                  phoneVerificationId: "test",
+                  expiresAt: "2030-01-01T00:03:00Z",
+                  resendAvailableAt: "2030-01-01T00:01:00Z",
+                },
+              };
+            },
+          };
+        return {};
+      },
+    });
+    function nodes(root) {
+      return !root
+        ? []
+        : Array.isArray(root)
+          ? root.flatMap(nodes)
+          : typeof root === "object"
+            ? [root, ...nodes(root.props?.children)]
+            : [root];
+    }
+    const view = nodes(exports.DesktopAuth());
+    const text = view.filter((value) => typeof value === "string").join(" ");
+    assert.ok(text.includes("인증번호 받기"));
+    assert.ok(!text.includes("다음 · 약관 확인"));
+    assert.ok(!text.includes("본인 인증 완료"));
+    view
+      .find((node) => node?.type === "form")
+      .props.onSubmit({
+        preventDefault() {},
+        currentTarget: { checkValidity: () => true },
+      });
+    await pending;
+    assert.equal(calls.length, 1);
+    assert.deepEqual(plain(calls[0]), {
+      role: audience,
+      input: { phone: draft.phone, authType: "LOGIN" },
+    });
+  });
+}

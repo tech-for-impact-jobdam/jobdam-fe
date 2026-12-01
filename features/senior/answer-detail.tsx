@@ -6,12 +6,14 @@ export function AnswerDetail({
   value,
   onChange,
   avoided = false,
+  voiceAvailable = true,
 }: {
   value: string;
   onChange: (value: string) => void;
   avoided?: boolean;
+  voiceAvailable?: boolean;
 }) {
-  const [voice, setVoice] = useState(true);
+  const [voice, setVoice] = useState(voiceAvailable);
   return (
     <section className={s.card}>
       <h2>
@@ -20,7 +22,12 @@ export function AnswerDetail({
           : "하고 싶은 일을 더 알려주세요."}
       </h2>
       <div className={s.tabs} role="tablist" aria-label="추가 답변 방법">
-        <button role="tab" aria-selected={voice} onClick={() => setVoice(true)}>
+        <button
+          disabled={!voiceAvailable}
+          role="tab"
+          aria-selected={voice}
+          onClick={() => setVoice(true)}
+        >
           말로 하기
         </button>
         <button

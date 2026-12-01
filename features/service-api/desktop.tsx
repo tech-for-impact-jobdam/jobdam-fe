@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
+import { ApiMatching } from "./matching";
+import { JobRegion } from "./job-presentation";
+import { DesktopTerms } from "../auth/desktop-terms";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { useDesktopApi } from "./desktop-context";
 import { DesktopAuth } from "./desktop-auth";
 import { safeReturnPath } from "./return-path";
@@ -50,7 +53,7 @@ export function ApiDesktop() {
       <div
         className={"org-workspace" + (business ? " business-workspace" : "")}
       >
-        <DesktopAuth key={path} />
+        <DesktopAuth />
       </div>
     );
   if (ctx.sessionError)
@@ -62,6 +65,9 @@ export function ApiDesktop() {
     );
   if (!ctx.hasSession)
     return <p role="status">로그인 정보를 확인하고 있습니다.</p>;
+  return <DesktopShell path={path} business={business} />;
+}
+function DesktopShell({ path, business }: { path: string; business: boolean }) {
   const links = business
     ? [
         ["/business", "공개 인재풀"],
@@ -82,7 +88,7 @@ export function ApiDesktop() {
         {business ? (
           <header className="app-head">
             <strong className="brand">JOB담</strong>
-            <nav className="actions">
+            <nav aria-label="민간 수요처 메뉴">
               {links.map(([url, text]) => (
                 <Link key={url} href={url} className="button quiet">
                   {text}
@@ -95,28 +101,62 @@ export function ApiDesktop() {
             <Link className="brand" href="/org">
               JOB담
             </Link>
-            <small>기관 업무 공간</small>
+            <OrgIdentity />
             <nav aria-label="기관 업무 메뉴">
               {links.map(([url, text]) => (
-                <Link
-                  key={url}
-                  href={url}
-                  className={"button " + (path === url ? "current" : "")}
-                >
-                  {text}
-                </Link>
+                <Fragment key={url}>
+                  {url === "/org/settings" && <hr />}
+                  <Link
+                    key={url}
+                    href={url}
+                    className={"button " + (path === url ? "current" : "")}
+                  >
+                    {text}
+                  </Link>
+                </Fragment>
               ))}
             </nav>
           </aside>
         )}
-        <section className="workspace-main">
-          {!business && <header className="desk-head">기관 업무 공간</header>}
+        {business ? (
           <main className="screen-body" id="org-content">
-            <DesktopPage key={path} path={path} business={business} />
+            <DesktopPage key={path} path={path} business />
           </main>
-        </section>
+        ) : (
+          <section className="workspace-main">
+            <OrgHeading path={path} />
+            <main className="screen-body" id="org-content">
+              <DesktopPage key={path} path={path} business={false} />
+            </main>
+          </section>
+        )}
       </div>
     </div>
+  );
+}
+function OrgIdentity() {
+  const query = useService("orgMe", {});
+  return <small>{query.data?.organizationName || "기관 업무 공간"}</small>;
+}
+function OrgHeading({ path }: { path: string }) {
+  const query = useService("orgMe", {});
+  const title =
+    path === "/org"
+      ? "대시보드"
+      : path.includes("talents")
+        ? "시니어 인력풀"
+        : path.includes("jobs")
+          ? "일자리풀"
+          : path.includes("matching")
+            ? "적합성 매칭"
+            : path.includes("inquiries")
+              ? "민간 수요처 문의"
+              : "계정·동의 설정";
+  return (
+    <header className="desk-head">
+      <span>기관 업무 공간 / {title}</span>
+      <span>{query.data ? `${query.data.name} 실무자` : ""}</span>
+    </header>
   );
 }
 function DesktopPage({ path, business }: { path: string; business: boolean }) {
@@ -133,12 +173,7 @@ function DesktopPage({ path, business }: { path: string; business: boolean }) {
   if (path === "/org/settings") return <Account />;
   if (path === "/org/inquiries") return <Inquiries />;
   if (path === "/org/matching" || path.startsWith("/org/matching/"))
-    return (
-      <>
-        <h2>적합성 매칭</h2>
-        <p>매칭 서비스 연결을 준비 중입니다.</p>
-      </>
-    );
+    return <ApiMatching />;
   if (path === "/org/jobs/new") return <JobEditor />;
   const job = path.match(/^\/org\/jobs\/([^/]+)(\/edit)?$/);
   if (job)
@@ -211,9 +246,12 @@ function Dashboard() {
               {d.recentOffers.map((offer, i) => (
                 <div className="row" key={i}>
                   <span>{offer.name}</span>
-                  <span>{label(offer.status)}</span>
+                  <span className="pill">{label(offer.status)}</span>
                 </div>
               ))}
+              <Link className="button" href="/org/talents">
+                인력풀에서 확인
+              </Link>
             </section>
             <section className="box">
               <h3>민간 수요처 문의</h3>
@@ -258,20 +296,38 @@ function BusinessAccount() {
   return (
     <>
       <h2>기업 계정·동의 설정</h2>
+      <p>계정 정보와 서비스 이용 동의를 관리합니다.</p>
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
-        <>
-          <section className="box">
-            <h3>{q.data.companyName}</h3>
-            <p>
-              {q.data.name} · {q.data.phone}
-            </p>
-            <p>{q.data.email || "이메일 미등록"}</p>
+        <div className="split">
+          <section>
+            <section className="box">
+              <h3>계정 정보</h3>
+              {[
+                ["계정 유형", "민간 수요처"],
+                ["기업·기관명", q.data.companyName],
+                ["담당자", q.data.name],
+                ["인증 연락처", q.data.phone],
+                ["업무 이메일", q.data.email || "미등록"],
+              ].map(([name, value]) => (
+                <div className="row" key={name}>
+                  <div>{name}</div>
+                  <div>{value}</div>
+                </div>
+              ))}
+            </section>
+            <div className="actions">
+              <Link className="button" href="/business">
+                서비스 홈
+              </Link>
+              <DesktopLogout />
+            </div>
           </section>
-          <DesktopConsents consents={q.data.consents} refresh={q.refresh} />
-        </>
+          <section>
+            <DesktopConsents consents={q.data.consents} refresh={q.refresh} />
+          </section>
+        </div>
       )}
-      <DesktopLogout />
     </>
   );
 }
@@ -279,18 +335,37 @@ function OrgAccount() {
   const q = useService("orgMe", {});
   return (
     <>
-      <h2>기관 계정·동의 설정</h2>
+      <h2>중개기관 계정·동의 설정</h2>
+      <p>계정 정보와 서비스 이용 동의를 관리합니다.</p>
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
-        <>
-          <section className="box">
-            <h3>{q.data.organizationName}</h3>
-            <p>{q.data.name}</p>
+        <div className="split">
+          <section>
+            <section className="box">
+              <h3>계정 정보</h3>
+              {[
+                ["계정 유형", "중개기관"],
+                ["소속 기관", q.data.organizationName],
+                ["담당자", q.data.name],
+              ].map(([name, value]) => (
+                <div className="row" key={name}>
+                  <div>{name}</div>
+                  <div>{value}</div>
+                </div>
+              ))}
+            </section>
+            <div className="actions">
+              <Link className="button" href="/org">
+                서비스 홈
+              </Link>
+              <DesktopLogout />
+            </div>
           </section>
-          <DesktopConsents consents={q.data.consents} refresh={q.refresh} />
-        </>
+          <section>
+            <DesktopConsents consents={q.data.consents} refresh={q.refresh} />
+          </section>
+        </div>
       )}
-      <DesktopLogout />
     </>
   );
 }
@@ -301,29 +376,53 @@ function DesktopConsents({
   consents: { terms: boolean; privacy: boolean; marketing: boolean };
   refresh: () => void;
 }) {
-  const m = useMutation();
-  const { audience } = useDesktopApi();
+  const m = useMutation(),
+    { audience } = useDesktopApi(),
+    [marketing, setMarketing] = useState(consents.marketing);
   return (
     <section className="box">
       <h3>약관·동의</h3>
-      <p>서비스 이용약관: {consents.terms ? "동의" : "미동의"}</p>
-      <p>개인정보 수집·이용: {consents.privacy ? "동의" : "미동의"}</p>
+      <div className="row">
+        <div>서비스 이용약관</div>
+        <div>
+          <span className="pill">
+            {consents.terms ? "동의 완료" : "미동의"}
+          </span>
+        </div>
+      </div>
+      <div className="row">
+        <div>개인정보 수집·이용</div>
+        <div>
+          <span className="pill">
+            {consents.privacy ? "동의 완료" : "미동의"}
+          </span>
+        </div>
+      </div>
+      <DesktopTerms business={audience === "business"} />
       <label className="check">
         <input
           type="checkbox"
-          checked={consents.marketing}
+          checked={marketing}
           disabled={m.pending}
-          onChange={(e) => {
-            const marketing = e.target.checked;
+          onChange={(event) => setMarketing(event.target.checked)}
+        />
+        [선택] 서비스 소식·혜택 안내를 받겠습니다
+      </label>
+      <div className="actions">
+        <button
+          className="button primary"
+          disabled={m.pending}
+          onClick={() =>
             m.run(async () => {
               await service("saveConsents", { body: { marketing } });
               refresh();
-              m.setMessage("설정을 저장했습니다.");
-            });
-          }}
-        />
-        [선택] 서비스 소식·혜택 안내
-      </label>
+              m.setMessage("선택 동의를 저장했습니다.");
+            })
+          }
+        >
+          선택 동의 저장
+        </button>
+      </div>
       <Message text={m.message} />
       {audience !== "org" && (
         <details>
@@ -341,7 +440,7 @@ function DesktopLogout() {
   return (
     <>
       <button
-        className="button"
+        className="button quiet"
         disabled={m.pending}
         onClick={() =>
           m.run(async () => {
@@ -365,18 +464,26 @@ function TalentList() {
     <>
       <h2>공개 인재풀</h2>
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           setFilter(text);
         }}
       >
         <label className="field">
-          경력·역량 검색
-          <input value={text} onChange={(e) => setText(e.target.value)} />
+          업무·경험·지역 검색
+          <input
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
         </label>
-        <button className="button">조회</button>
+        <button className="button primary">인재 찾기</button>
       </form>
       <TalentsPage key={filter} filter={filter} />
+      <div className="actions">
+        <Link className="button quiet" href="/business/inquiry">
+          지원사업 문의
+        </Link>
+      </div>
     </>
   );
 }
@@ -394,39 +501,43 @@ function TalentsPage({ filter }: { filter: string }) {
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
         <>
-          <div className="cards">
-            {q.data.items.map((p) => (
-              <section className="box" key={p.publicId}>
-                <h3>{p.careerSummary || "업무 프로필"}</h3>
-                <p>{p.skills.join(" · ")}</p>
-                <p>
-                  {[
-                    ...p.wishes.tasks,
-                    ...p.wishes.regions,
-                    ...p.wishes.timeSlots,
-                  ].join(" · ")}
-                </p>
-                <div className="actions">
-                  <Link
-                    className="button"
-                    href={"/business/talents/" + encodeURIComponent(p.publicId)}
-                  >
-                    공개 프로필 보기
-                  </Link>
-                  <Link
-                    className="button primary"
-                    href={
-                      "/business/inquiry?talent=" +
-                      encodeURIComponent(p.publicId)
-                    }
-                  >
-                    이 인재에 고용 문의
-                  </Link>
-                </div>
-              </section>
-            ))}
-          </div>
-          {!q.data.items.length && <p>조건에 맞는 인재가 없습니다.</p>}
+          {!q.data.items.length ? (
+            <div className="empty">조건에 맞는 공개 인재가 없습니다.</div>
+          ) : (
+            <div className="cards">
+              {q.data.items.map((p) => (
+                <section className="box" key={p.publicId}>
+                  <small>공개 인재 {p.publicId}</small>
+                  <h3>
+                    {p.careerSummary || p.skills.join(" · ") || "업무 프로필"}
+                  </h3>
+                  {!!p.skills.length && <p>{p.skills.join(" · ")}</p>}
+                  <p className="muted">
+                    {[...p.wishes.regions, ...p.wishes.timeSlots].join(" · ")}
+                  </p>
+                  <div className="actions">
+                    <Link
+                      className="button"
+                      href={
+                        "/business/talents/" + encodeURIComponent(p.publicId)
+                      }
+                    >
+                      공개 프로필 보기
+                    </Link>
+                    <Link
+                      className="button primary"
+                      href={
+                        "/business/inquiry?talent=" +
+                        encodeURIComponent(p.publicId)
+                      }
+                    >
+                      인재 문의
+                    </Link>
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
           <Pager {...c} nextCursor={q.data.nextCursor} />
         </>
       )}
@@ -437,26 +548,45 @@ function TalentDetail({ id }: { id: string }) {
   const q = useService("talent", { params: { publicId: id } });
   return (
     <>
-      <h2>공개 인재 프로필</h2>
+      <h2>공개 인재 {id}</h2>
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
-        <section className="box">
-          <h3>{q.data.careerSummary}</h3>
-          <p>{q.data.skills.join(" · ")}</p>
-          <p>희망 업무: {q.data.wishes.tasks.join(" · ")}</p>
-          <p>희망 지역: {q.data.wishes.regions.join(" · ")}</p>
-          <p>희망 시간: {q.data.wishes.timeSlots.join(" · ")}</p>
-          <Link
-            className="button primary"
-            href={"/business/inquiry?talent=" + encodeURIComponent(id)}
-          >
-            이 인재에 고용 문의
-          </Link>
-        </section>
+        <>
+          {q.data.careerSummary && (
+            <section className="box">
+              <h3>경력·경험 요약</h3>
+              <p>{q.data.careerSummary}</p>
+            </section>
+          )}
+          {!!q.data.skills.length && (
+            <section className="box">
+              <h3>업무 역량</h3>
+              <p>{q.data.skills.join(" · ")}</p>
+            </section>
+          )}
+          <section className="box">
+            <h3>근무 희망조건</h3>
+            <p>
+              {[
+                ...q.data.wishes.tasks,
+                ...q.data.wishes.regions,
+                ...q.data.wishes.timeSlots,
+              ].join(" · ")}
+            </p>
+          </section>
+          <div className="actions">
+            <Link
+              className="button primary"
+              href={"/business/inquiry?talent=" + encodeURIComponent(id)}
+            >
+              인재 문의
+            </Link>
+            <Link className="button quiet" href="/business">
+              인재풀로
+            </Link>
+          </div>
+        </>
       )}
-      <Link href="/business" className="button quiet">
-        인재풀로
-      </Link>
     </>
   );
 }
@@ -482,15 +612,30 @@ function InquiryForm({ publicId }: { publicId: string | null }) {
             : "지원사업 문의가 접수되었습니다."}
         </h2>
         <section className="box">
-          <p>{content}</p>
-          <p>기업·기관: {account.data?.companyName}</p>
-          <p>담당자: {account.data?.name}</p>
-          <p>
-            접수일:{" "}
-            {new Date(result.createdAt).toLocaleString("ko-KR", {
-              timeZone: "Asia/Seoul",
-            })}
-          </p>
+          <dl className="inquiry-account-details">
+            <div>
+              <dt>문의번호</dt>
+              <dd>{result.id}</dd>
+            </div>
+            <div>
+              <dt>문의 유형</dt>
+              <dd>
+                {result.inquiryType === "TARGETED"
+                  ? "고용 문의"
+                  : "지원사업 문의"}
+              </dd>
+            </div>
+            {result.publicId && (
+              <div>
+                <dt>관심 인재</dt>
+                <dd>{result.publicId}</dd>
+              </div>
+            )}
+            <div>
+              <dt>진행 상태</dt>
+              <dd>{label(result.status)}</dd>
+            </div>
+          </dl>
         </section>
         <div className="actions">
           <Link className="button primary" href="/business">
@@ -539,17 +684,24 @@ function InquiryForm({ publicId }: { publicId: string | null }) {
       >
         {account.data && (
           <section className="box">
-            <h3>회신 연락처</h3>
-            <p>
-              {account.data.companyName} · {account.data.name}
-            </p>
-            <p>
-              {account.data.phone} · {account.data.email || "이메일 미등록"}
-            </p>
+            <h3>문의 담당자 정보</h3>
+            <dl className="inquiry-account-details">
+              {[
+                ["기업·기관명", account.data.companyName],
+                ["담당자명", account.data.name],
+                ["전화번호", account.data.phone],
+                ["이메일", account.data.email || "미등록"],
+              ].map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </section>
         )}
         <label className="field">
-          {publicId ? "필요한 업무·근무조건" : "문의 내용"} (필수)
+          {publicId ? "필요한 업무·근무조건" : "지원사업 문의 내용"} (필수)
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -593,8 +745,29 @@ function InquiryTalent({ id }: { id: string }) {
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
         <>
-          <p>{q.data.careerSummary}</p>
-          <p>{q.data.skills.join(" · ")}</p>
+          <div className="row">
+            <div>공개 인재 번호</div>
+            <div>{id}</div>
+          </div>
+          {[
+            ["경력·경험", q.data.careerSummary],
+            ["업무 역량", q.data.skills.join(" · ")],
+            [
+              "희망조건",
+              [
+                ...q.data.wishes.tasks,
+                ...q.data.wishes.regions,
+                ...q.data.wishes.timeSlots,
+              ].join(" · "),
+            ],
+          ]
+            .filter(([, value]) => value)
+            .map(([name, value]) => (
+              <div className="row" key={name}>
+                <div>{name}</div>
+                <div>{value}</div>
+              </div>
+            ))}
         </>
       )}
     </section>
@@ -724,8 +897,20 @@ function SeniorsPage({
                     ? "탈락"
                     : label(p.applicationStatus)}
                 </td>
-                <td>{label(p.profileState)}</td>
-                <td>{label(p.assignmentStatus)}</td>
+                <td>
+                  <span
+                    className={`pill${p.profileState === "INCOMPLETE" ? " warn" : ""}`}
+                  >
+                    {label(p.profileState)}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    className={`pill${p.assignmentStatus === "PENDING" ? " warn" : ""}`}
+                  >
+                    {label(p.assignmentStatus)}
+                  </span>
+                </td>
                 <td>
                   <Link className="button" href={"/org/talents/" + p.seniorId}>
                     열람
@@ -735,7 +920,11 @@ function SeniorsPage({
             ))}
           </Table>
           {!q.data.items.length && <p>검색 결과가 없습니다.</p>}
-          <Pager {...c} nextCursor={q.data.nextCursor} />
+          <Pager
+            {...c}
+            nextCursor={q.data.nextCursor}
+            count={q.data.items.length}
+          />
         </>
       )}
     </>
@@ -895,6 +1084,21 @@ function Selection({
     </form>
   );
 }
+function InquiryBadge({ status }: { status: string }) {
+  const text =
+    status === "RECEIVED"
+      ? "신규"
+      : status === "IN_PROGRESS"
+        ? "처리 중"
+        : "완료";
+  return (
+    <span
+      className={`pill${status === "RECEIVED" ? " warn" : status === "IN_PROGRESS" ? " blue" : ""}`}
+    >
+      {text}
+    </span>
+  );
+}
 function Inquiries() {
   const [memoDrafts, setMemoDrafts] = useState<Record<string, string>>({});
   function changeMemo(id: string, value: string | null) {
@@ -910,28 +1114,13 @@ function Inquiries() {
   return (
     <>
       <h2>민간 수요처 문의 관리</h2>
-      <div className="filters">
-        {[
-          ["", "전체"],
-          ["RECEIVED", "신규"],
-          ["IN_PROGRESS", "처리 중"],
-          ["DONE", "완료"],
-        ].map(([v, text]) => (
-          <button
-            className={"button " + (status === v ? "active" : "")}
-            key={v}
-            onClick={() => {
-              setStatus(v);
-              setSelected(null);
-            }}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
       <InquiryPage
         key={status}
         status={status}
+        changeStatus={(value) => {
+          setStatus(value);
+          setSelected(null);
+        }}
         selected={selected}
         select={setSelected}
         drafts={memoDrafts}
@@ -942,6 +1131,7 @@ function Inquiries() {
 }
 function InquiryPage({
   status,
+  changeStatus,
   selected,
   select,
   drafts,
@@ -950,6 +1140,7 @@ function InquiryPage({
   drafts: Record<string, string>;
   changeMemo: (id: string, value: string | null) => void;
   status: string;
+  changeStatus: (value: string) => void;
   selected: string | null;
   select: (id: string | null) => void;
 }) {
@@ -969,45 +1160,96 @@ function InquiryPage({
       <LoadState {...q} retry={q.refresh} />
       {q.data && (
         <>
-          <p>
-            전체 {q.data.counts.total}건 · 신규 {q.data.counts.received}건 ·
-            처리 중 {q.data.counts.inProgress}건 · 완료{" "}
-            {q.data.counts.completed + q.data.counts.closed}건
-          </p>
-          <Table heads={["기업·기관", "상태", "접수일", "상세"]}>
+          <div className="inquiry-summary" aria-label="문의 상태별 건수">
+            {[
+              ["", "전체 문의", q.data.counts.total],
+              ["RECEIVED", "신규", q.data.counts.received],
+              ["IN_PROGRESS", "처리 중", q.data.counts.inProgress],
+              ["DONE", "완료", q.data.counts.completed + q.data.counts.closed],
+            ].map(([value, title, count]) => (
+              <button
+                type="button"
+                key={value}
+                className={`inquiry-stat${status === value ? " active" : ""}`}
+                aria-pressed={status === value}
+                onClick={() => changeStatus(String(value))}
+              >
+                <span>{title}</span>
+                <strong>
+                  {count}
+                  <small>건</small>
+                </strong>
+              </button>
+            ))}
+          </div>
+          <Table
+            heads={[
+              "접수번호·접수일",
+              "기업·기관",
+              "관심 인재",
+              "상태",
+              "상세",
+            ]}
+          >
             {q.data.items.map((v) => (
               <tr key={v.id}>
+                <td>
+                  {v.id}
+                  <br />
+                  <small>
+                    {new Date(v.createdAt).toLocaleString("ko-KR", {
+                      timeZone: "Asia/Seoul",
+                    })}
+                  </small>
+                </td>
                 <td>{v.companyName}</td>
-                <td>{label(v.status)}</td>
-                <td>{new Date(v.createdAt).toLocaleDateString("ko-KR")}</td>
+                <td>{v.seniorProfileId || "-"}</td>
+                <td>
+                  <InquiryBadge status={v.status} />
+                </td>
                 <td>
                   <button
                     className="button"
                     disabled={m.pending}
-                    onClick={() =>
+                    onClick={() => {
+                      select(v.id);
                       m.run(async () => {
                         await service("readInquiry", {
                           params: { inquiryId: v.id },
                         });
-                        select(v.id);
                         q.refresh();
-                      })
-                    }
+                      });
+                    }}
                   >
-                    열람
+                    {selected === v.id ? "선택됨" : "보기"}
                   </button>
                 </td>
               </tr>
             ))}
           </Table>
-          <Pager {...c} nextCursor={q.data.nextCursor} />
+          <Pager
+            {...c}
+            nextCursor={q.data.nextCursor}
+            count={q.data.items.length}
+            total={
+              status === "RECEIVED"
+                ? q.data.counts.received
+                : status === "IN_PROGRESS"
+                  ? q.data.counts.inProgress
+                  : status === "DONE"
+                    ? q.data.counts.completed + q.data.counts.closed
+                    : q.data.counts.total
+            }
+            unit="건"
+          />
         </>
       )}
       <Message text={m.message} />
-      {selected && (
+      {(selected || q.data?.items[0]?.id) && (
         <InquiryDetail
-          key={selected}
-          id={selected}
+          key={selected || q.data?.items[0]?.id}
+          id={(selected || q.data?.items[0]?.id)!}
+          focus={!!selected}
           refreshList={q.refresh}
           drafts={drafts}
           changeMemo={changeMemo}
@@ -1018,11 +1260,13 @@ function InquiryPage({
 }
 function InquiryDetail({
   id,
+  focus = false,
   refreshList,
   drafts,
   changeMemo,
 }: {
   id: string;
+  focus?: boolean;
   refreshList: () => void;
   drafts: Record<string, string>;
   changeMemo: (id: string, value: string | null) => void;
@@ -1031,21 +1275,43 @@ function InquiryDetail({
     m = useMutation(),
     [memo, setMemo] = useState<string | null>(drafts[id] ?? null),
     d = q.data;
+  const detail = useRef<HTMLElement>(null);
+  const ready = !!d;
+  useEffect(() => {
+    if (focus && ready) {
+      detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      detail.current?.focus({ preventScroll: true });
+    }
+  }, [focus, ready, id]);
   return (
-    <section className="box">
-      <h3>문의 상세</h3>
+    <section className="box" ref={detail} tabIndex={-1} aria-label="문의 상세">
+      <div className="inquiry-detail-heading">
+        <h3>문의 상세 · {id}</h3>
+        {d && <InquiryBadge status={d.status} />}
+      </div>
       <LoadState {...q} retry={q.refresh} />
       {d && (
         <>
-          <p>
-            {d.companyName} · {label(d.status)}
-          </p>
-          <p>
-            {d.contactName} · {d.contactPhone} ·{" "}
-            {d.contactEmail || "이메일 미등록"}
-          </p>
-          <p>{d.content}</p>
-          <p>지원사업 상담: {d.supportRequested ? "요청" : "미요청"}</p>
+          {[
+            ["기업·기관", d.companyName],
+            ["문의 담당자", d.contactName],
+            ["회신 연락처", d.contactPhone],
+            ["이메일", d.contactEmail || "없음"],
+            ["문의 유형", d.seniorProfileId ? "고용 문의" : "지원사업 문의"],
+            ["문의 내용", d.content],
+            ["지원사업 상담", d.supportRequested ? "요청" : "미요청"],
+            [
+              "접수일",
+              new Date(d.createdAt).toLocaleString("ko-KR", {
+                timeZone: "Asia/Seoul",
+              }),
+            ],
+          ].map(([name, value]) => (
+            <div className="row" key={name}>
+              <span>{name}</span>
+              <span>{value}</span>
+            </div>
+          ))}
           <label className="field">
             연락·상담 메모
             <textarea
@@ -1058,6 +1324,21 @@ function InquiryDetail({
           </label>
           <div className="actions">
             <button
+              className={`button${d.status === "RECEIVED" || d.status === "IN_PROGRESS" ? " primary" : ""}`}
+              disabled={m.pending}
+              onClick={() =>
+                transition(
+                  d.status === "IN_PROGRESS" ? "COMPLETED" : "IN_PROGRESS",
+                )
+              }
+            >
+              {d.status === "RECEIVED"
+                ? "처리 시작"
+                : d.status === "IN_PROGRESS"
+                  ? "처리 완료"
+                  : "다시 처리"}
+            </button>
+            <button
               className="button"
               disabled={m.pending}
               onClick={() =>
@@ -1069,55 +1350,11 @@ function InquiryDetail({
                   changeMemo(id, null);
                   setMemo(null);
                   q.refresh();
-                  m.setMessage("메모를 저장했습니다.");
                 })
               }
             >
               메모 저장
             </button>
-            {d.status === "RECEIVED" ? (
-              <>
-                <button
-                  className="button primary"
-                  disabled={m.pending}
-                  onClick={() => transition("IN_PROGRESS")}
-                >
-                  처리 시작
-                </button>
-                <button
-                  className="button"
-                  disabled={m.pending}
-                  onClick={() => transition("CLOSED")}
-                >
-                  문의 종료
-                </button>
-              </>
-            ) : d.status === "IN_PROGRESS" ? (
-              <>
-                <button
-                  className="button primary"
-                  disabled={m.pending}
-                  onClick={() => transition("COMPLETED")}
-                >
-                  처리 완료
-                </button>
-                <button
-                  className="button"
-                  disabled={m.pending}
-                  onClick={() => transition("CLOSED")}
-                >
-                  문의 종료
-                </button>
-              </>
-            ) : (
-              <button
-                className="button primary"
-                disabled={m.pending}
-                onClick={() => transition("IN_PROGRESS")}
-              >
-                다시 처리하기
-              </button>
-            )}
           </div>
           <Message text={m.message} />
         </>
@@ -1140,7 +1377,6 @@ function InquiryDetail({
       }
       q.refresh();
       refreshList();
-      m.setMessage("문의 상태를 저장했습니다.");
     });
   }
 }
@@ -1265,18 +1501,64 @@ function OrgJob({ id }: { id: string }) {
             <p>{d.description}</p>
           </section>
           <section className="box">
-            <p>{[d.address, d.addressDetail].filter(Boolean).join(" ")}</p>
-            <p>{schedule(d)}</p>
-            <p>{pay(d)}</p>
-            <p>
-              정원 {d.capacity}명 · 기배치 {d.occupiedCount}명 · 수락 대기{" "}
-              {d.pending}명 · 확정 {d.confirmed}명 · 남은 인원 {d.remaining}명
-            </p>
+            <div className="row">
+              <span>근무지역</span>
+              <span>
+                <JobRegion regionId={d.regionId} />
+              </span>
+            </div>
+            <div className="row">
+              <span>근무장소</span>
+              <span>
+                {[d.address, d.addressDetail].filter(Boolean).join(" ") ||
+                  "미등록"}
+              </span>
+            </div>
+            <div className="row">
+              <span>요일·시간</span>
+              <span>{schedule(d)}</span>
+            </div>
+            <div className="row">
+              <span>보수</span>
+              <span>{pay(d)}</span>
+            </div>
+            <div className="row">
+              <span>사업 유형</span>
+              <span>{label(d.programType)}</span>
+            </div>
+            <div className="row">
+              <span>남은 인원</span>
+              <span>{d.remaining}명</span>
+            </div>
+            <div className="row">
+              <span>정원·배정 현황</span>
+              <span>
+                정원 {d.capacity}명 · 기배치 {d.occupiedCount}명 · 수락 대기{" "}
+                {d.pending}명 · 확정 {d.confirmed}명
+              </span>
+            </div>
           </section>
           <section className="box">
             <h3>근무조건</h3>
-            <p>{d.qualificationNote || "별도 안내 없음"}</p>
-            <p>{d.supportNote}</p>
+            <div className="row">
+              <span>근무조건</span>
+              <span>
+                {d.qualificationNote ||
+                  (d.requirements.length
+                    ? "세부 조건 정보 미제공"
+                    : "등록된 조건 없음")}
+              </span>
+            </div>
+            {d.scheduleNote && (
+              <div className="row">
+                <span>일정 안내</span>
+                <span>{d.scheduleNote}</span>
+              </div>
+            )}
+            <div className="row">
+              <span>받을 수 있는 지원</span>
+              <span>{d.supportNote || "미등록"}</span>
+            </div>
           </section>
           <Link className="button primary" href={`/org/jobs/${id}/edit`}>
             요구조건 수정

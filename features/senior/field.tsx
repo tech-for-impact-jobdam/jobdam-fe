@@ -8,9 +8,11 @@ export function Field({
   answers,
   onChange,
   clearable = true,
+  voiceAvailable = true,
 }: {
   question: Question;
   clearable?: boolean;
+  voiceAvailable?: boolean;
   answers: Answers;
   onChange: (code: string, value: Answer) => void;
 }) {
@@ -55,6 +57,7 @@ export function Field({
             <AnswerDetail
               key={q.code}
               avoided={q.code === "AVOIDED_TASKS"}
+              voiceAvailable={voiceAvailable}
               value={String(answers[q.code + "_note"] ?? "")}
               onChange={(value) => onChange(q.code + "_note", value)}
             />

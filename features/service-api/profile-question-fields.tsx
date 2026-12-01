@@ -1,7 +1,8 @@
 "use client";
+import { Field } from "../senior/field";
+import type { Answers } from "../senior/questions";
 import type { Definition } from "./profile-model";
 import { changeAnswerLevel, dependentVisible } from "./profile-model";
-import s from "../senior/senior.module.css";
 const titles: Record<string, string> = {
   WORK_DAYS: "가능한 요일",
   WORK_SLOTS: "가능한 시간대",
@@ -44,87 +45,102 @@ export function ProfileQuestionFields({
   const items = question.items.filter((item) =>
     dependentVisible(item.code, levels),
   );
-  const detail = (item: Definition["items"][number]) =>
-    item.hasText &&
-    (levels[item.code] ?? 0) > 0 && (
-      <label className={s.field}>
-        {item.label}에 대해 더 알려주세요.
-        <textarea
-          maxLength={1000}
-          value={notes[item.code] ?? ""}
-          onChange={(event) =>
-            setNotes((old) => ({ ...old, [item.code]: event.target.value }))
-          }
-        />
-      </label>
-    );
-  if (question.responseType === "MULTI_CHOICE")
+  if (question.responseType === "MULTI_CHOICE") {
+    const answers: Answers = {
+      [question.questionCode]: items
+        .filter((item) => levels[item.code] === 1)
+        .map((item) => item.label),
+      [question.questionCode + "_note"]: notes[question.questionCode] || "",
+    };
     return (
-      <fieldset className={s.field}>
-        <legend>
-          {questionTitle(question, title)}
-          {required ? " (필수)" : ""}
-        </legend>
-        <div className={s.options}>
-          {items.map((item) => (
-            <label key={item.code}>
-              <input
-                type="checkbox"
-                checked={levels[item.code] === 1}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setLevels((old) => {
-                    const next = { ...old };
-                    for (const option of question.items)
-                      next[option.code] ??= 0;
-                    next[item.code] = checked ? 1 : 0;
-                    return next;
-                  });
-                }}
-              />
-              {item.label}
-            </label>
-          ))}
-        </div>
+      <>
+        <Field
+          voiceAvailable={false}
+          question={{
+            code: question.questionCode,
+            label: questionTitle(question, title),
+            required,
+            type: "multi",
+            options: items.map((item) => item.label),
+          }}
+          answers={answers}
+          onChange={(code, value) => {
+            if (code.endsWith("_note")) {
+              setNotes((old) => ({
+                ...old,
+                [question.questionCode]: String(value),
+              }));
+              return;
+            }
+            setLevels((old) => ({
+              ...old,
+              ...Object.fromEntries(
+                question.items.map((item) => [
+                  item.code,
+                  Array.isArray(value) && value.includes(item.label) ? 1 : 0,
+                ]),
+              ),
+            }));
+          }}
+        />
         {items
           .filter((item) => item.hasText && (levels[item.code] ?? 0) > 0)
           .map((item) => (
-            <div key={item.code}>{detail(item)}</div>
-          ))}
-      </fieldset>
-    );
-  return items.map((item) => (
-    <fieldset key={item.code} className={s.field}>
-      <legend>
-        {item.label}
-        {required ? " (필수)" : ""}
-      </legend>
-      <div className={s.options}>
-        {(item.options.length
-          ? item.options
-          : question.responseType === "YES_NO"
-            ? [
-                { level: 1, label: "예" },
-                { level: 0, label: "아니오" },
-              ]
-            : []
-        ).map((option) => (
-          <label key={option.level}>
-            <input
-              type="radio"
-              name={item.code}
-              checked={levels[item.code] === option.level}
-              onChange={() =>
-                setLevels((old) =>
-                  changeAnswerLevel(item.code, option.level, old),
-                )
+            <Field
+              key={item.code}
+              question={{
+                code: item.code + "_note",
+                label: item.label + "에 대해 더 알려주세요.",
+                type: "textarea",
+              }}
+              answers={{ [item.code + "_note"]: notes[item.code] || "" }}
+              onChange={(_, value) =>
+                setNotes((old) => ({ ...old, [item.code]: String(value) }))
               }
             />
-            {option.label}
-          </label>
-        ))}
-      </div>
-      {detail(item)}
-    </fieldset>
-  ));
+          ))}
+      </>
+    );
+  }
+  return items.map((item) => {
+    const options = item.options.length
+      ? item.options
+      : question.responseType === "YES_NO"
+        ? [
+            { level: 1, label: "예" },
+            { level: 0, label: "아니오" },
+          ]
+        : [];
+    const selected =
+      options.find((option) => option.level === levels[item.code])?.label || "";
+    return (
+      <Field
+        key={item.code}
+        question={{
+          code: item.code,
+          label: item.label,
+          type: "single",
+          required,
+          options: options.map((option) => option.label),
+          followup: item.hasText ? "더 알려주세요." : undefined,
+        }}
+        answers={{
+          [item.code]: selected,
+          [item.code + "_note"]: notes[item.code] || "",
+        }}
+        onChange={(code, value) => {
+          if (code.endsWith("_note")) {
+            setNotes((old) => ({ ...old, [item.code]: String(value) }));
+            return;
+          }
+          const option = options.find((option) => option.label === value);
+          setLevels((old) =>
+            option
+              ? changeAnswerLevel(item.code, option.level, old)
+              : { ...old, [item.code]: undefined },
+          );
+        }}
+      />
+    );
+  });
 }

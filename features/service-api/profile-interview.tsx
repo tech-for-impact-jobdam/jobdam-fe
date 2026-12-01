@@ -18,6 +18,7 @@ import type { ProfileData } from "./profile-contracts";
 import { ContractInput, type InputSchema } from "./profile-fields";
 import {
   basicLabels,
+  canSaveOnExit,
   dependentVisible,
   questionDone,
   questionPayload,
@@ -91,13 +92,15 @@ function InterviewForm({
     [levels, setLevels] = useState<Record<string, number | undefined>>(
       Object.fromEntries(profile.answers.map((a) => [a.itemCode, a.level])),
     ),
-    [notes, setNotes] = useState<Record<string, string>>(
-      Object.fromEntries(
+    [notes, setNotes] = useState<Record<string, string>>({
+      ...Object.fromEntries(
         profile.answers
           .filter((a) => a.textValue !== null)
           .map((a) => [a.itemCode, a.textValue!]),
       ),
-    ),
+      PREFERRED_TASKS: profile.basicInfo.preferredTaskNote || "",
+      AVOIDED_TASKS: profile.basicInfo.avoidedTaskNote || "",
+    }),
     [regionAny, setRegionAny] = useState(profile.workRegion.regionAny),
     [ids, setIds] = useState(profile.workRegion.regionIds),
     [text, setText] = useState(""),
@@ -173,6 +176,22 @@ function InterviewForm({
       };
       const result = await service("saveProfileAnswers", { body });
       setProfile((old) => ({ ...old, completeness: result.completeness }));
+      const noteKey =
+        step.question.questionCode === "PREFERRED_TASKS"
+          ? "preferredTaskNote"
+          : step.question.questionCode === "AVOIDED_TASKS"
+            ? "avoidedTaskNote"
+            : null;
+      if (
+        noteKey &&
+        Object.hasOwn(notes, step.question.questionCode) &&
+        notes[step.question.questionCode] !== (p.basicInfo[noteKey] || "")
+      ) {
+        const saved = await service("saveBasicInfo", {
+          body: { [noteKey]: notes[step.question.questionCode] || null },
+        });
+        setProfile((old) => ({ ...old, ...saved }));
+      }
     } else {
       if (!text.trim())
         throw Error("답변을 입력하거나 다음에 답하기를 선택해 주세요.");
@@ -201,6 +220,36 @@ function InterviewForm({
       }
     }
   }
+  function leave() {
+    exit.current?.close();
+    router.push("/senior/home");
+    router.refresh();
+  }
+  function saveAndLeave() {
+    m.run(async () => {
+      const value = !step
+        ? null
+        : step.kind === "basic"
+          ? nameValues[step.code]
+          : step.kind === "region"
+            ? regionAny
+              ? true
+              : ids
+            : step.kind === "story"
+              ? text
+              : step.question.items
+                  .filter((item) => dependentVisible(item.code, levels))
+                  .map((item) => levels[item.code]);
+      if (
+        step &&
+        !uncertain &&
+        !finalSaved &&
+        canSaveOnExit(step.kind, value, step.kind !== "story" || ai)
+      )
+        await saveStep();
+      leave();
+    });
+  }
   function finish(shared: boolean) {
     if (uncertain) {
       publicDialog.current?.close();
@@ -228,7 +277,9 @@ function InterviewForm({
           : questionTitle(step.question, step.name);
   return (
     <>
-      <h1 id="interview-title">{title}</h1>
+      <h1 className={s.interviewTitle} tabIndex={-1} id="interview-title">
+        {step && step.kind !== "story" ? "내 정보 채우기" : title}
+      </h1>
       {step && (
         <>
           <div className={s.progress}>
@@ -380,8 +431,11 @@ function InterviewForm({
           </div>
           <button
             className={`${s.textButton} ${s.exit}`}
-            disabled={m.pending || uncertain}
-            onClick={() => exit.current?.showModal()}
+            disabled={m.pending}
+            onClick={() => {
+              m.setMessage("");
+              if (!exit.current?.open) exit.current?.showModal();
+            }}
           >
             나가기
           </button>
@@ -447,50 +501,55 @@ function InterviewForm({
           </button>
         </section>
       )}
+      <dialog
+        ref={exit}
+        className={s.dialog}
+        aria-labelledby="interview-exit-title"
+        onCancel={(event) => {
+          if (m.pending) event.preventDefault();
+        }}
+      >
+        <button
+          type="button"
+          className={s.dialogClose}
+          aria-label="닫기"
+          disabled={m.pending}
+          onClick={() => exit.current?.close()}
+        >
+          ×
+        </button>
+        <h2 id="interview-exit-title">작성한 내용을 저장할까요?</h2>
+        <p>저장하지 않으면 지금까지 작성한 내용은 모두 사라집니다.</p>
+        <div className={s.nav}>
+          <button
+            type="button"
+            className={s.secondary}
+            disabled={m.pending}
+            onClick={leave}
+          >
+            아니오
+          </button>
+          <button
+            type="button"
+            className={s.button}
+            disabled={m.pending}
+            onClick={saveAndLeave}
+          >
+            저장
+          </button>
+        </div>
+        {m.message && (
+          <p role="alert" className={s.error}>
+            {m.message}
+          </p>
+        )}
+      </dialog>
       <PublicConsentDialog
         dialog={publicDialog}
         onDecision={finish}
         error={m.message}
         busy={m.pending}
       />
-      <dialog ref={exit} className={s.dialog}>
-        <button
-          className={s.dialogClose}
-          aria-label="닫기"
-          onClick={() => exit.current?.close()}
-        >
-          ×
-        </button>
-        <h2>입력 중인 답변을 저장할까요?</h2>
-        <p>이전 질문에서 저장한 내용은 유지됩니다.</p>
-        <div className={s.nav}>
-          <button
-            className={s.secondary}
-            disabled={m.pending || uncertain}
-            onClick={() => {
-              exit.current?.close();
-              router.push("/senior/home");
-            }}
-          >
-            아니오
-          </button>
-          <button
-            className={s.button}
-            disabled={m.pending || uncertain}
-            onClick={() =>
-              m.run(async () => {
-                await saveStep();
-                exit.current?.close();
-                router.push("/senior/home");
-                router.refresh();
-              })
-            }
-          >
-            저장
-          </button>
-        </div>
-        {m.message && <p role="alert">{m.message}</p>}
-      </dialog>
     </>
   );
 }

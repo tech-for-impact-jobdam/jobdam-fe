@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useService, useMutation, service, LoadState, label } from "./client";
-import { ConsentEvents, Consents } from "./senior";
-import { SeniorLogout } from "../auth/senior-logout";
+import { ConsentHistory, Consents } from "./senior";
 import {
   ContractInput,
   profileTitles,
   type InputSchema,
 } from "./profile-fields";
+import { ProfileSummary } from "./profile-summary";
+import { completionPercent } from "./profile-completion";
 import { basicLabels } from "./profile-model";
 import metadata from "./profile-metadata.json";
 import type { ProfileData } from "./profile-contracts";
@@ -31,66 +32,74 @@ export function ApiProfileContent() {
           refresh={query.refresh}
         />
       )}
-      <SeniorLogout />
     </>
   );
 }
 export function CompletionStatus({
   value,
   fields = [],
+  home = false,
 }: {
   value: ProfileData["seniorProfile"]["completeness"];
   fields?: ProfileData["profileQuestions"]["fields"];
+  home?: boolean;
 }) {
-  const missing = [
-    ...value.missingBasicInfo.map((k) => basicLabels[k]),
-    ...value.missingFields.map(
-      (k) =>
-        fields.find((f) => f.code === k)?.name || "아직 작성하지 않은 필수정보",
-    ),
-  ];
+  const percent = completionPercent(value, fields);
   return (
     <section className={`${s.card} ${s.highlight}`}>
+      {home && (
+        <p className={value.isComplete ? s.eligible : s.warning}>
+          {value.isComplete
+            ? "일자리 지원 가능"
+            : "아직 일자리에 지원할 수 없어요"}
+        </p>
+      )}
       <h2>
-        {value.isComplete
-          ? "필수정보 등록을 완료했어요"
-          : "프로필 등록을 완료해 주세요"}
+        {home
+          ? value.isComplete
+            ? "필수 프로필 작성 완료"
+            : "프로필 작성 중"
+          : value.isComplete
+            ? "필수정보 등록을 완료했어요"
+            : "프로필 등록을 완료해 주세요"}
       </h2>
       {!value.isComplete && (
-        <p>인터뷰를 마치면 내 정보를 한눈에 볼 수 있어요.</p>
+        <p>
+          {home ? (
+            <>
+              필수정보를 모두 채우면
+              <br />
+              일자리에 지원할 수 있어요.
+            </>
+          ) : (
+            "인터뷰를 마치면 내 정보를 한눈에 볼 수 있어요."
+          )}
+        </p>
       )}
-      {value.percent !== undefined && (
+      {percent !== undefined && (
         <>
           <div className={s.progress}>
             <span>필수정보 완성도</span>
-            <strong>{value.percent}%</strong>
+            <strong>{percent}%</strong>
           </div>
-          <progress
-            aria-label="필수정보 완성도"
-            max={100}
-            value={value.percent}
-          />
-          {value.completedCount !== undefined &&
-            value.requiredCount !== undefined && (
-              <p>
-                필수정보 {value.requiredCount}개 중 {value.completedCount}개
-                완료
-              </p>
-            )}
+          <progress aria-label="필수정보 완성도" max={100} value={percent} />
         </>
       )}
-      {!value.isComplete && (
-        <>
-          <p>남은 필수정보 {missing.length}개</p>
-          <ul>
-            {missing.map((name, i) => (
-              <li key={i}>{name}</li>
-            ))}
-          </ul>
-          <Link href="/senior/interview" className={s.button}>
-            프로필 완성하러 가기
-          </Link>
-        </>
+      {!value.isComplete ? (
+        <Link href="/senior/interview" className={s.button}>
+          프로필 완성하러 가기
+        </Link>
+      ) : (
+        home && (
+          <>
+            <Link href="/senior/jobs" className={s.button}>
+              일자리 살펴보기
+            </Link>
+            <Link href="/senior/profile" className={s.secondary}>
+              내 프로필 보기
+            </Link>
+          </>
+        )
       )}
     </section>
   );
@@ -116,8 +125,10 @@ function ProfileContent({
   >;
   return (
     <>
-      <CompletionStatus value={p.completeness} fields={fields} />
-      {p.profileId && (
+      {!p.completeness.isComplete && (
+        <CompletionStatus value={p.completeness} fields={fields} />
+      )}
+      {p.profileId && p.completeness.isComplete && (
         <section className={s.card}>
           <h2>기본정보</h2>
           {editing ? (
@@ -175,7 +186,7 @@ function ProfileContent({
             </form>
           ) : (
             <>
-              <dl>
+              <dl className={s.profileSummary}>
                 {basicFields
                   .filter(
                     ([k]) =>
@@ -215,51 +226,8 @@ function ProfileContent({
           )}
         </section>
       )}
-      {p.profileId && (
-        <section className={s.card}>
-          <h2>내가 알려드린 정보</h2>
-          {fields.map((field) => (
-            <details key={field.code}>
-              <summary>{field.name}</summary>
-              {field.questions
-                .flatMap((q) => q.items)
-                .map((item) => {
-                  const answer = p.answers.find(
-                    (a) => a.itemCode === item.code,
-                  );
-                  return answer ? (
-                    <p key={item.code}>
-                      {item.label} ·{" "}
-                      {item.options.find((o) => o.level === answer.level)
-                        ?.label ?? (answer.level === 1 ? "예" : "아니오")}
-                      {answer.textValue ? " · " + answer.textValue : ""}
-                    </p>
-                  ) : null;
-                })}
-            </details>
-          ))}
-          <p>
-            희망지역:{" "}
-            {p.workRegion.regionAny
-              ? "어디든 괜찮아요"
-              : p.workRegion.regionIds
-                  .map((id) => {
-                    const region = regions.find((r) => r.id === id);
-                    return region
-                      ? [region.sido, region.sigungu, region.dong]
-                          .filter(Boolean)
-                          .join(" ")
-                      : "등록된 지역";
-                  })
-                  .join(" · ") || "미입력"}
-          </p>
-          <Link href="/senior/interview?all=1" className={s.secondary}>
-            작성한 답변 수정하기
-          </Link>
-          <Link href="/senior/experience" className={s.secondary}>
-            경력·경험 수정하기
-          </Link>
-        </section>
+      {p.profileId && p.completeness.isComplete && (
+        <ProfileSummary profile={p} fields={fields} regions={regions} />
       )}
       <hr className={s.settingsDivider} />
       <h2>설정</h2>
@@ -296,15 +264,7 @@ function ProfileContent({
             >
               공개 설정 저장
             </button>
-            <p>
-              {p.consents.publicProfile.agreed
-                ? "현재 프로필은 공개 상태예요."
-                : "현재 프로필은 비공개예요."}
-            </p>
-            <details>
-              <summary>프로필 공개 동의 이력</summary>
-              <ConsentEvents purpose="PUBLIC_PROFILE" />
-            </details>
+            <ConsentHistory purpose="PUBLIC_PROFILE" />
           </details>
         </section>
       )}

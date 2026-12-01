@@ -147,7 +147,11 @@ export async function requestService(
       "필수 항목과 입력 형식을 확인해 주세요.",
     );
   if (!validProfileInput(operation, data.body))
-    return fail(422, "VALIDATION_FAILED", "입력한 날짜·유형·선택 항목을 확인해 주세요.");
+    return fail(
+      422,
+      "VALIDATION_FAILED",
+      "입력한 날짜·유형·선택 항목을 확인해 주세요.",
+    );
   if (operation === "saveInquiryMemo") {
     const memo = (data.body as { memo: string | null }).memo;
     if (memo !== null && new TextEncoder().encode(memo).byteLength > 65535)
@@ -229,7 +233,7 @@ export async function requestService(
       };
       const messages: Record<number, string> = {
         401: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
-        403: "이 작업을 이용할 권한이 없거나 승인이 필요합니다.",
+        403: "이 요청의 이용 권한을 확인하지 못했습니다. 담당자에게 문의해 주세요.",
         404: "정보를 찾을 수 없습니다.",
         409: "정보 상태가 변경되었습니다. 새로 불러온 뒤 다시 시도해 주세요.",
         410: "요청 기한이 지났습니다.",

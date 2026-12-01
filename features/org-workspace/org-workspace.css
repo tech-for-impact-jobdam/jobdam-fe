@@ -1574,3 +1574,10 @@
   border-color: #dccba5;
   background: #fffdf7;
 }
+
+.org-workspace .auth-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

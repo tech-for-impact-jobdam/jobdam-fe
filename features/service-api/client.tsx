@@ -184,19 +184,7 @@ export const labels: Record<string, string> = {
 };
 export const label = (value: string | null | undefined) =>
   value ? labels[value] || value : "-";
-export const schedule = (job: {
-  workDays: string[];
-  timeSlot?: string | null;
-  workStartTime?: string | null;
-  workEndTime?: string | null;
-}) =>
-  job.workDays.map(label).join("·") +
-  " " +
-  label(job.timeSlot) +
-  " " +
-  [job.workStartTime?.slice(0, 5), job.workEndTime?.slice(0, 5)]
-    .filter(Boolean)
-    .join("~");
+export { schedule } from "./job-format";
 export const pay = (job: {
   payAmount: number | null;
   payType: string;
