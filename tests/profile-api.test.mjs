@@ -1317,171 +1317,201 @@ test("AI review never saves extracted suggestions until the user selects and con
   );
 });
 
-test("interview follow-up disappears after success, stays hidden on editing and is independent per question", async () => {
-  const exports = {},
-    states = [],
-    calls = [];
-  let cursor = 0;
-  const profile = {
-    basicInfo: { name: "테스트" },
-    answers: [],
-    workRegion: { regionAny: true, regionIds: [] },
-    completeness: {
-      isComplete: false,
-      missingBasicInfo: [],
-      missingFields: [],
-    },
-    consents: { aiProcessing: { agreed: true } },
-  };
-  const data = {
-    seniorProfile: profile,
-    profileQuestions: { fields: [] },
-    profileRegions: { regions: [] },
-    interviewState: {
-      aiConsent: true,
-      speakingQuestions: [
-        { questionCode: "ROLE", answered: false },
-        { questionCode: "STORY", answered: false },
-      ],
-    },
-  };
-  const element = (type, props) => ({ type, props });
-  vm.runInNewContext(
-    ts.transpileModule(
-      readFileSync(
-        new URL(
-          "../features/service-api/profile-interview.tsx",
-          import.meta.url,
+for (const exitChoice of ["아니오", "저장"])
+  test(`interview navigation stays local and exit ${exitChoice} controls persistence`, async () => {
+    const exports = {},
+      states = [],
+      calls = [];
+    let cursor = 0;
+    const profile = {
+      basicInfo: { name: "테스트" },
+      answers: [],
+      workRegion: { regionAny: true, regionIds: [] },
+      completeness: {
+        isComplete: false,
+        missingBasicInfo: [],
+        missingFields: [],
+      },
+      consents: { aiProcessing: { agreed: true } },
+    };
+    const data = {
+      seniorProfile: profile,
+      profileQuestions: { fields: [] },
+      profileRegions: { regions: [] },
+      interviewState: {
+        aiConsent: true,
+        speakingQuestions: [
+          { questionCode: "ROLE", answered: false },
+          { questionCode: "STORY", answered: false },
+        ],
+      },
+    };
+    const element = (type, props) => ({ type, props });
+    vm.runInNewContext(
+      ts.transpileModule(
+        readFileSync(
+          new URL(
+            "../features/service-api/profile-interview.tsx",
+            import.meta.url,
+          ),
+          "utf8",
         ),
-        "utf8",
-      ),
+        {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+            jsx: ts.JsxEmit.ReactJSX,
+            esModuleInterop: true,
+          },
+        },
+      ).outputText,
       {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2020,
-          jsx: ts.JsxEmit.ReactJSX,
-          esModuleInterop: true,
+        exports,
+        require(name) {
+          if (name === "react/jsx-runtime")
+            return { jsx: element, jsxs: element };
+          if (name === "react")
+            return {
+              useRef(initial) {
+                const index = cursor++;
+                if (!(index in states)) states[index] = { current: initial };
+                return states[index];
+              },
+              useState(initial) {
+                const index = cursor++;
+                if (!(index in states))
+                  states[index] =
+                    typeof initial === "function" ? initial() : initial;
+                return [
+                  states[index],
+                  (v) => {
+                    states[index] =
+                      typeof v === "function" ? v(states[index]) : v;
+                  },
+                ];
+              },
+            };
+          if (name === "next/navigation")
+            return {
+              useRouter: () => ({ push() {}, refresh() {} }),
+              useSearchParams: () => ({ get: () => null }),
+            };
+          if (name === "./client")
+            return {
+              ServiceError: class extends Error {},
+              LoadState: () => null,
+              useService: (operation) => ({
+                data: data[operation],
+                error: "",
+                loading: false,
+                refresh() {},
+              }),
+              useMutation: () => ({
+                pending: false,
+                message: "",
+                setMessage() {},
+                run: (fn) => fn(),
+              }),
+              service: async (operation, input) => {
+                calls.push({ operation, input });
+                return operation === "interviewFollowUp"
+                  ? { followUpQuestion: "어떤 일을 하셨나요?" }
+                  : {};
+              },
+            };
+          if (name === "./profile-model") return model;
+          if (name === "./profile-metadata.json") return metadata;
+          if (name === "./voice-recorder") return { VoiceRecorder: () => null };
+          if (name === "./profile-ai")
+            return {
+              InterviewCandidates: () => null,
+              storyText: (t, q, a) => (q && a ? t + "\n" + q + "\n" + a : t),
+            };
+          if (name === "./profile-question-fields") return {};
+          if (name === "./profile-fields") return {};
+          if (name === "../senior/public-consent-dialog") return {};
+          if (name === "next/link") return {};
+          if (name === "../senior/senior.module.css") return {};
+          throw Error(name);
         },
       },
-    ).outputText,
-    {
-      exports,
-      require(name) {
-        if (name === "react/jsx-runtime")
-          return { jsx: element, jsxs: element };
-        if (name === "react")
-          return {
-            useRef: () => ({ current: null }),
-            useState(initial) {
-              const index = cursor++;
-              if (!(index in states))
-                states[index] =
-                  typeof initial === "function" ? initial() : initial;
-              return [
-                states[index],
-                (v) => {
-                  states[index] =
-                    typeof v === "function" ? v(states[index]) : v;
-                },
-              ];
-            },
-          };
-        if (name === "next/navigation")
-          return {
-            useRouter: () => ({ push() {}, refresh() {} }),
-            useSearchParams: () => ({ get: () => null }),
-          };
-        if (name === "./client")
-          return {
-            ServiceError: class extends Error {},
-            LoadState: () => null,
-            useService: (operation) => ({
-              data: data[operation],
-              error: "",
-              loading: false,
-              refresh() {},
-            }),
-            useMutation: () => ({
-              pending: false,
-              message: "",
-              setMessage() {},
-              run: (fn) => fn(),
-            }),
-            service: async (operation, input) => {
-              calls.push({ operation, input });
-              return operation === "interviewFollowUp"
-                ? { followUpQuestion: "어떤 일을 하셨나요?" }
-                : {};
-            },
-          };
-        if (name === "./profile-model") return model;
-        if (name === "./profile-metadata.json") return metadata;
-        if (name === "./profile-ai")
-          return {
-            InterviewCandidates: () => null,
-            storyText: (t, q, a) => (q && a ? t + "\n" + q + "\n" + a : t),
-          };
-        if (name === "./profile-question-fields") return {};
-        if (name === "./profile-fields") return {};
-        if (name === "../senior/public-consent-dialog") return {};
-        if (name === "next/link") return {};
-        if (name === "../senior/senior.module.css") return {};
-        throw Error(name);
-      },
-    },
-  );
-  function nodes(root) {
-    if (!root) return [];
-    if (Array.isArray(root)) return root.flatMap(nodes);
-    if (typeof root !== "object") return [root];
-    if (typeof root.type === "function") return nodes(root.type(root.props));
-    return [root, ...nodes(root.props?.children)];
-  }
-  const text = (node) =>
-    nodes(node)
-      .filter((n) => typeof n === "string")
-      .join("");
-  const render = () => {
-    cursor = 0;
-    return nodes(exports.ApiInterview());
-  };
-  let tree = render();
-  tree
-    .find((n) => n.type === "textarea")
-    .props.onChange({ target: { value: "조리 보조로 일했어요" } });
-  tree = render();
-  await tree
-    .find((n) => n.type === "button" && text(n) === "추가 질문 받기")
-    .props.onClick();
-  tree = render();
-  assert.equal(
-    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-    false,
-  );
-  assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
-  tree
-    .find((n) => n.type === "textarea")
-    .props.onChange({ target: { value: "학교 조리 보조로 일했어요" } });
-  tree = render();
-  assert.equal(
-    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-    false,
-  );
-  assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
-  await tree
-    .find((n) => n.type === "button" && text(n) === "다음")
-    .props.onClick();
-  await new Promise(setImmediate);
-  tree = render();
-  assert.equal(
-    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-    true,
-  );
-  assert.equal(
-    calls.filter((c) => c.operation === "interviewFollowUp").length,
-    1,
-  );
-});
+    );
+    function nodes(root) {
+      if (!root) return [];
+      if (Array.isArray(root)) return root.flatMap(nodes);
+      if (typeof root !== "object") return [root];
+      if (typeof root.type === "function") return nodes(root.type(root.props));
+      return [root, ...nodes(root.props?.children)];
+    }
+    const text = (node) =>
+      nodes(node)
+        .filter((n) => typeof n === "string")
+        .join("");
+    const render = () => {
+      cursor = 0;
+      return nodes(exports.ApiInterview());
+    };
+    let tree = render();
+    tree
+      .find((n) => n.type === "textarea")
+      .props.onChange({ target: { value: "조리 보조로 일했어요" } });
+    tree = render();
+    await tree
+      .find((n) => n.type === "button" && text(n) === "추가 질문 받기")
+      .props.onClick();
+    tree = render();
+    assert.equal(
+      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+      false,
+    );
+    assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+    tree
+      .find((n) => n.type === "textarea")
+      .props.onChange({ target: { value: "학교 조리 보조로 일했어요" } });
+    tree = render();
+    assert.equal(
+      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+      false,
+    );
+    assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+    await tree
+      .find((n) => n.type === "button" && text(n) === "다음")
+      .props.onClick();
+    await new Promise(setImmediate);
+    tree = render();
+    assert.equal(
+      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+      true,
+    );
+    assert.equal(
+      calls.filter((c) => c.operation === "interviewFollowUp").length,
+      1,
+    );
+    assert.equal(
+      calls.filter((c) => c.operation === "createInterview").length,
+      0,
+    );
+    tree.find((n) => n.type === "button" && text(n) === "이전").props.onClick();
+    tree = render();
+    assert.equal(
+      tree.find((n) => n.type === "textarea").props.value,
+      "학교 조리 보조로 일했어요",
+    );
+    await tree
+      .find((n) => n.type === "button" && text(n) === "다음")
+      .props.onClick();
+    await new Promise(setImmediate);
+    tree = render();
+    const dialog = tree.find((n) => n.type === "dialog");
+    await nodes(dialog)
+      .find((n) => n.type === "button" && text(n) === exitChoice)
+      .props.onClick();
+    await new Promise(setImmediate);
+    const writes = calls.filter((c) => c.operation === "createInterview");
+    assert.equal(writes.length, exitChoice === "저장" ? 1 : 0);
+    if (writes.length)
+      assert.equal(writes[0].input.body.rawText, "학교 조리 보조로 일했어요");
+  });
 
 test("SCALE_3 without server option rows renders all three choices and submits the selected numeric level", () => {
   const exports = {},

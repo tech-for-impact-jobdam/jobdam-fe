@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { offerResponseExpired } from "./offer-response-window";
 import { Heart, JobRegion } from "./job-presentation";
 import { DeadlineNotice } from "../senior/deadline-notice";
 import { useState, useEffect, useRef } from "react";
@@ -365,8 +366,20 @@ function Offer({
   >(null);
   const offer = query.data,
     job = offer?.jobSnapshot || fallbackJob;
+  const [responseNow, setResponseNow] = useState(Date.now);
+  useEffect(() => {
+    if (!offer?.responseDeadline) return;
+    const timer = setInterval(() => setResponseNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [offer?.responseDeadline]);
+  const responseExpired = offerResponseExpired(
+    offer?.responseDeadline,
+    responseNow,
+  );
   async function respond(accept: boolean) {
     await mutation.run(async (key) => {
+      if (offerResponseExpired(offer?.responseDeadline))
+        throw Error("일자리 응답 기한이 지났어요. 담당 기관에 문의해 주세요.");
       if (accept && !read) throw Error("근무조건을 먼저 확인해 주세요.");
       if (!accept && !reason.trim()) throw Error("거절 사유를 입력해 주세요.");
       const body: import("./contracts").ServiceInputs["respondOffer"]["body"] =
@@ -382,7 +395,7 @@ function Offer({
       } catch (error) {
         if (
           error instanceof ServiceError &&
-          [404, 409].includes(error.status)
+          [404, 409, 410].includes(error.status)
         ) {
           query.refresh();
           refreshSummary();
@@ -412,7 +425,12 @@ function Offer({
           >
             {offer.status === "PROPOSED" ? "수락 대기" : label(offer.status)}
           </span>
-          {offer.status === "PROPOSED" && <DeadlineNotice proposal />}
+          {offer.status === "PROPOSED" && (
+            <DeadlineNotice
+              proposal
+              value={offer.responseDeadline ?? undefined}
+            />
+          )}
           {!offer.jobSnapshot && !fallbackJob && (
             <OfferJobLookup id={offer.jobId} ready={setFallbackJob} />
           )}
@@ -477,14 +495,16 @@ function Offer({
               <div className={s.nav}>
                 <button
                   className={s.secondary}
-                  disabled={mutation.pending}
+                  disabled={mutation.pending || responseExpired}
                   onClick={() => rejectDialog.current?.showModal()}
                 >
                   거절하기
                 </button>
                 <button
                   className={s.button}
-                  disabled={mutation.pending || !read || !job}
+                  disabled={
+                    mutation.pending || responseExpired || !read || !job
+                  }
                   onClick={() => respond(true)}
                 >
                   수락하기
@@ -524,7 +544,7 @@ function Offer({
                   </button>
                   <button
                     className={s.danger}
-                    disabled={mutation.pending}
+                    disabled={mutation.pending || responseExpired}
                     onClick={() => respond(false)}
                   >
                     거절하기
