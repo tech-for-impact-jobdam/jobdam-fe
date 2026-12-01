@@ -1,23 +1,11 @@
 import "server-only";
 import { beFetch, BeHttpError } from "../../lib/server/be-fetch.ts";
 import {
-  validSeniorPhone,
+  validAuthPhone,
   type AuthResult,
   type Challenge,
   type Verification,
 } from "./contracts.ts";
-
-export function allowsTestPhones() {
-  try {
-    const url = new URL(process.env.BE_BASE_URL || "");
-    return (
-      (url.protocol === "https:" && !!process.env.DEV_API_KEY) ||
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
 
 export const SESSION_COOKIE = "__Host-jobdam_session";
 export const SIGNUP_COOKIE = "__Host-jobdam_signup";
@@ -151,18 +139,7 @@ export function createSeniorAuth(
   return {
     async send(input: unknown): Promise<AuthResult<Challenge>> {
       const { phone, authType } = object(input);
-      if (
-        typeof phone !== "string" ||
-        !(role === "SENIOR"
-          ? validSeniorPhone(phone, allowsTestPhones())
-          : /^010\d{8}$/.test(phone) ||
-            (allowsTestPhones() &&
-              new RegExp(
-                role === "ORG_STAFF"
-                  ? "^00000002[01]0[0-9]$"
-                  : "^00000003[01]0[0-9]$",
-              ).test(phone)))
-      )
+      if (typeof phone !== "string" || !validAuthPhone(phone, role))
         return fail("VALIDATION_FAILED", "휴대전화 번호를 확인해 주세요.");
       if (role !== "SENIOR" && !["LOGIN", "SIGNUP"].includes(String(authType)))
         return fail(
