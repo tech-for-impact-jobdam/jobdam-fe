@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { VoiceRecorder } from "./voice-recorder";
 import { InterviewCandidates, storyText } from "./profile-ai";
 import {
   ProfileQuestionFields,
@@ -105,6 +106,9 @@ function InterviewForm({
     [regionAny, setRegionAny] = useState(profile.workRegion.regionAny),
     [ids, setIds] = useState(profile.workRegion.regionIds),
     [text, setText] = useState(""),
+    [voice, setVoice] = useState(false),
+    [voiceBusy, setVoiceBusy] = useState(false),
+    [usedVoice, setUsedVoice] = useState(false),
     [followUp, setFollowUp] = useState<string | null>(null),
     [followAnswer, setFollowAnswer] = useState(""),
     [followAsked, setFollowAsked] = useState<
@@ -147,15 +151,40 @@ function InterviewForm({
   const lastStep = !steps
     .slice(index + 1)
     .some((next) => visible(next, levels));
+  const storyDrafts = useRef(
+    new Map<
+      number,
+      {
+        text: string;
+        usedVoice: boolean;
+        followUp: string | null;
+        followAnswer: string;
+      }
+    >(),
+  );
+  function goTo(next: number) {
+    if (step?.kind === "story")
+      storyDrafts.current.set(index, {
+        text,
+        usedVoice,
+        followUp,
+        followAnswer,
+      });
+    const draft = storyDrafts.current.get(next);
+    setIndex(next);
+    setText(draft?.text ?? "");
+    setUsedVoice(draft?.usedVoice ?? false);
+    setFollowUp(draft?.followUp ?? null);
+    setFollowAnswer(draft?.followAnswer ?? "");
+  }
   function advance() {
     let next = index + 1;
     while (next < steps.length && !visible(steps[next], levels)) next++;
-    setIndex(next);
-    setText("");
-    setFollowUp(null);
-    setFollowAnswer("");
+    goTo(next);
   }
-  async function saveStep() {
+  const drafts = useRef(new Map<number, () => Promise<void>>());
+  async function saveStep(commit = true) {
+    // Validation runs during navigation; API calls run only after explicit save.
     if (!step) return;
     if (step.kind === "basic") {
       if (step.code === "name" && !String(nameValues.name || "").trim())
@@ -165,6 +194,7 @@ function InterviewForm({
         !nameValues[step.code]
       )
         throw Error("필수정보를 입력해 주세요.");
+      if (!commit) return;
       const result = await service("saveBasicInfo", {
         body: { [step.code]: nameValues[step.code] },
       });
@@ -174,6 +204,7 @@ function InterviewForm({
         throw Error(
           "지역을 하나 이상 선택하거나 어디든 괜찮아요를 선택해 주세요.",
         );
+      if (!commit) return;
       const result = await service("saveProfileRegions", {
         body: { regionAny, regionIds: regionAny ? [] : ids },
       });
@@ -182,8 +213,10 @@ function InterviewForm({
       const body = {
         answers: questionPayload(step.question, levels, notes, p.answers),
       };
+      if (!commit) return;
       const result = await service("saveProfileAnswers", { body });
-      setProfile((old) => ({ ...old, completeness: result.completeness }));
+      if (commit)
+        setProfile((old) => ({ ...old, completeness: result.completeness }));
       const noteKey =
         step.question.questionCode === "PREFERRED_TASKS"
           ? "preferredTaskNote"
@@ -207,17 +240,19 @@ function InterviewForm({
         throw Error(
           "답변 원문 저장에 필요한 인터뷰·AI 처리 동의를 확인해 주세요.",
         );
+      if (!commit) return;
       if (!p.consents.aiProcessing.agreed) {
         const result = await service("saveProfileConsents", {
           body: { aiProcessing: true },
         });
-        setProfile((old) => ({ ...old, consents: result.consents }));
+        if (commit)
+          setProfile((old) => ({ ...old, consents: result.consents }));
       }
       try {
         await service("createInterview", {
           body: {
             questionCode: step.code,
-            inputMode: "TEXT",
+            inputMode: usedVoice ? "VOICE" : "TEXT",
             rawText: storyText(text, followUp, followAnswer),
           },
         });
@@ -228,7 +263,22 @@ function InterviewForm({
       }
     }
   }
+  async function stageStep() {
+    await saveStep(false);
+    drafts.current.set(index, () => saveStep(true));
+  }
+  async function saveDrafts() {
+    for (const [key, save] of drafts.current) {
+      if (!visible(steps[key], levels)) {
+        drafts.current.delete(key);
+        continue;
+      }
+      await save();
+      drafts.current.delete(key);
+    }
+  }
   function leave() {
+    drafts.current.clear();
     exit.current?.close();
     router.push("/senior/home");
     router.refresh();
@@ -254,7 +304,8 @@ function InterviewForm({
         !finalSaved &&
         canSaveOnExit(step.kind, value, step.kind !== "story" || ai)
       )
-        await saveStep();
+        await stageStep();
+      await saveDrafts();
       leave();
     });
   }
@@ -265,10 +316,13 @@ function InterviewForm({
     }
     m.run(async () => {
       if (!finalSaved) {
-        await saveStep();
+        await stageStep();
+        await saveDrafts();
         setFinalSaved(true);
       }
-      await service("saveProfileConsents", { body: { publicProfile: shared } });
+      await service("saveProfileConsents", {
+        body: { publicProfile: shared },
+      });
       publicDialog.current?.close();
       router.push("/senior/profile");
       router.refresh();
@@ -323,21 +377,59 @@ function InterviewForm({
                   <button
                     type="button"
                     role="tab"
-                    aria-selected="false"
-                    disabled
+                    aria-selected={voice}
+                    disabled={voiceBusy}
+                    onClick={() => setVoice(true)}
                   >
                     말로 하기
                   </button>
-                  <button type="button" role="tab" aria-selected="true">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!voice}
+                    disabled={voiceBusy}
+                    onClick={() => setVoice(false)}
+                  >
                     직접 쓰기
                   </button>
                 </div>
-                <p className={s.muted}>
-                  음성 녹음은 준비 중이에요. 지금은 직접 쓴 답변을 저장할 수
-                  있어요.
-                </p>
+                {voice && (
+                  <VoiceRecorder
+                    key={step.code}
+                    questionCode={step.code}
+                    onBusyChange={setVoiceBusy}
+                    beforeStart={async () => {
+                      if (!ai)
+                        throw Error(
+                          "인터뷰·AI 처리 동의를 먼저 확인해 주세요.",
+                        );
+                      if (!p.consents.aiProcessing.agreed) {
+                        const result = await service("saveProfileConsents", {
+                          body: { aiProcessing: true },
+                        });
+                        setProfile((old) => ({
+                          ...old,
+                          consents: result.consents,
+                        }));
+                      }
+                    }}
+                    onText={(transcript) => {
+                      const value = text.trim()
+                        ? text.trim() + "\n" + transcript
+                        : transcript;
+                      if (value.length > 5000)
+                        throw Error(
+                          "답변이 너무 길어요. 기존 글을 줄인 뒤 다시 시도해 주세요.",
+                        );
+                      setText(value);
+                      setUsedVoice(true);
+                    }}
+                  />
+                )}
                 <label className={s.field}>
-                  자유롭게 적어주세요.
+                  {voice
+                    ? "말씀하신 내용 · 수정할 수 있어요"
+                    : "자유롭게 적어주세요."}
                   <textarea
                     maxLength={5000}
                     value={text}
@@ -360,7 +452,12 @@ function InterviewForm({
                   <button
                     type="button"
                     className={s.secondary}
-                    disabled={!text.trim() || text.trim().length > 1000 || !ai}
+                    disabled={
+                      voiceBusy ||
+                      !text.trim() ||
+                      text.trim().length > 1000 ||
+                      !ai
+                    }
                     onClick={() =>
                       m.run(async () => {
                         if (!p.consents.aiProcessing.agreed) {
@@ -415,7 +512,11 @@ function InterviewForm({
                 <button
                   className={s.textButton}
                   type="button"
-                  onClick={advance}
+                  disabled={voiceBusy}
+                  onClick={() => {
+                    drafts.current.delete(index);
+                    advance();
+                  }}
                 >
                   다음에 답하기
                 </button>
@@ -472,30 +573,33 @@ function InterviewForm({
           <div className={s.nav}>
             <button
               className={s.secondary}
-              disabled={m.pending || uncertain || finalSaved || index === 0}
+              disabled={
+                m.pending || voiceBusy || uncertain || finalSaved || index === 0
+              }
               onClick={() => {
-                setIndex((n) => n - 1);
-                setText("");
-                setFollowUp(null);
-                setFollowAnswer("");
+                let previous = index - 1;
+                while (previous > 0 && !visible(steps[previous], levels))
+                  previous--;
+                goTo(previous);
               }}
             >
               이전
             </button>
             <button
               className={s.button}
-              disabled={m.pending || uncertain}
+              disabled={m.pending || voiceBusy || uncertain}
               onClick={() => {
                 if (lastStep)
                   m.run(async () => {
-                    await saveStep();
+                    await stageStep();
+                    await saveDrafts();
                     setFinalSaved(true);
                     setIndex(steps.length);
                     setText("");
                   });
                 else
                   m.run(async () => {
-                    await saveStep();
+                    await stageStep();
                     advance();
                   });
               }}
@@ -505,7 +609,7 @@ function InterviewForm({
           </div>
           <button
             className={`${s.textButton} ${s.exit}`}
-            disabled={m.pending}
+            disabled={m.pending || voiceBusy}
             onClick={() => {
               m.setMessage("");
               if (!exit.current?.open) exit.current?.showModal();
@@ -530,7 +634,7 @@ function InterviewForm({
           </Link>
           <button
             className={s.button}
-            disabled={m.pending || uncertain}
+            disabled={m.pending || voiceBusy || uncertain}
             onClick={() => publicDialog.current?.showModal()}
           >
             저장

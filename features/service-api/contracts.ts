@@ -27,6 +27,7 @@ type CoreServiceInputs = {
     idempotencyKey?: string;
   };
   seniorOffer: {
+    responseDeadline?: string | null;
     params: { offerId: string };
     query?: Record<string, never>;
     idempotencyKey?: string;
@@ -340,6 +341,7 @@ type CoreServiceData = {
     } | null;
   };
   seniorOffer: {
+    responseDeadline?: string | null;
     id: string;
     jobId: string;
     status: "PROPOSED" | "ACCEPTED" | "REJECTED" | "CANCELED";

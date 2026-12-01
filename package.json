@@ -11,7 +11,7 @@
     "format:check": "prettier --check .",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck",
-    "test": "node --experimental-strip-types --conditions=react-server --test tests/be-fetch.test.mjs tests/senior-auth.test.mjs tests/profile-api.test.mjs",
+    "test": "node --experimental-strip-types --conditions=react-server --test tests/be-fetch.test.mjs tests/senior-auth.test.mjs tests/profile-api.test.mjs tests/voice-api.test.mjs",
     "test:server-only": "node scripts/test-server-only.mjs",
     "test:org": "node --test features/org-workspace/workspace-engine.test.mjs features/org-workspace/review-feedback.test.mjs",
     "test:business": "node --test features/business/business.test.mjs"
