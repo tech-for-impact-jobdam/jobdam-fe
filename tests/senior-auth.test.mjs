@@ -444,3 +444,38 @@ for (const [role, prefix] of [
     assert.ok(calls.every((call) => call.json.role === role));
   });
 }
+
+for (const [role, path] of [
+  ["ORG_STAFF", "/v1/org/me"],
+  ["BUSINESS", "/v1/business/me"],
+]) {
+  for (const status of [200, 401, 403, 503]) {
+    test(`${role} entry checks its role account: ${status}`, async () => {
+      const { app, calls, written, values } = setup(
+        (url) =>
+          new Response(null, {
+            status: url.pathname === "/v1/auth/session" ? 204 : status,
+          }),
+        { [SESSION_COOKIE]: "existing-session" },
+      );
+      const result = await app.session(role);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1].url, "https://example.test" + path);
+      assert.equal(
+        calls[1].headers.get("Cookie"),
+        SESSION_COOKIE + "=existing-session",
+      );
+      assert.equal(written.length, 0);
+      assert.equal(values.get(SESSION_COOKIE), "existing-session");
+      if (status === 503) assert.equal(result.ok, false);
+      else assert.deepEqual(result, { ok: true, data: status === 200 });
+    });
+  }
+  test(`${role} entry does not probe roles for an invalid session`, async () => {
+    const { app, calls } = setup(() => new Response(null, { status: 401 }), {
+      [SESSION_COOKIE]: "expired",
+    });
+    assert.deepEqual(await app.session(role), { ok: true, data: false });
+    assert.equal(calls.length, 1);
+  });
+}

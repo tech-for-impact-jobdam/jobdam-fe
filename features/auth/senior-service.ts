@@ -311,7 +311,9 @@ export function createSeniorAuth(
         return failure(error);
       }
     },
-    async session(): Promise<AuthResult<boolean>> {
+    async session(
+      expectedRole?: "ORG_STAFF" | "BUSINESS",
+    ): Promise<AuthResult<boolean>> {
       const id = cookies.get(SESSION_COOKIE)?.value;
       if (!token(id)) return { ok: true, data: false };
       try {
@@ -321,6 +323,28 @@ export function createSeniorAuth(
         });
         if (response.status !== 204)
           throw new Error("Unexpected session response");
+        if (expectedRole) {
+          try {
+            const account = await request(
+              expectedRole === "ORG_STAFF" ? "/v1/org/me" : "/v1/business/me",
+              {
+                pathBase: "origin",
+                headers: { Cookie: SESSION_COOKIE + "=" + id },
+              },
+            );
+            if (account.status !== 200)
+              throw new Error("Unexpected account response");
+          } catch (error) {
+            // Another service's valid session is not a login for this service.
+            // Preserve its cookie so opening this page does not log it out.
+            if (
+              error instanceof BeHttpError &&
+              [401, 403].includes(error.status)
+            )
+              return { ok: true, data: false };
+            throw error;
+          }
+        }
         return { ok: true, data: true };
       } catch (error) {
         if (error instanceof BeHttpError && error.status === 401)
