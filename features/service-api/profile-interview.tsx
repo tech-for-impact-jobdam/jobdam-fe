@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { InterviewCandidates, storyText } from "./profile-ai";
 import {
   ProfileQuestionFields,
   questionTitle,
@@ -14,7 +15,7 @@ import {
   LoadState,
   ServiceError,
 } from "./client";
-import type { ProfileData } from "./profile-contracts";
+import type { ProfileData, SpeakingCode } from "./profile-contracts";
 import { ContractInput, type InputSchema } from "./profile-fields";
 import {
   basicLabels,
@@ -104,6 +105,11 @@ function InterviewForm({
     [regionAny, setRegionAny] = useState(profile.workRegion.regionAny),
     [ids, setIds] = useState(profile.workRegion.regionIds),
     [text, setText] = useState(""),
+    [followUp, setFollowUp] = useState<string | null>(null),
+    [followAnswer, setFollowAnswer] = useState(""),
+    [followAsked, setFollowAsked] = useState<
+      Partial<Record<SpeakingCode, boolean>>
+    >({}),
     [index, setIndex] = useState(0),
     [uncertain, setUncertain] = useState(false),
     [finalSaved, setFinalSaved] = useState(false);
@@ -146,6 +152,8 @@ function InterviewForm({
     while (next < steps.length && !visible(steps[next], levels)) next++;
     setIndex(next);
     setText("");
+    setFollowUp(null);
+    setFollowAnswer("");
   }
   async function saveStep() {
     if (!step) return;
@@ -210,7 +218,7 @@ function InterviewForm({
           body: {
             questionCode: step.code,
             inputMode: "TEXT",
-            rawText: text.trim(),
+            rawText: storyText(text, followUp, followAnswer),
           },
         });
       } catch (error) {
@@ -333,9 +341,67 @@ function InterviewForm({
                   <textarea
                     maxLength={5000}
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                    }}
                   />
                 </label>
+                {followUp && (
+                  <label className={s.field}>
+                    {followUp}
+                    <textarea
+                      maxLength={1000}
+                      value={followAnswer}
+                      onChange={(e) => setFollowAnswer(e.target.value)}
+                    />
+                  </label>
+                )}
+                {!followAsked[step.code] && (
+                  <button
+                    type="button"
+                    className={s.secondary}
+                    disabled={!text.trim() || text.trim().length > 1000 || !ai}
+                    onClick={() =>
+                      m.run(async () => {
+                        if (!p.consents.aiProcessing.agreed) {
+                          const result = await service("saveProfileConsents", {
+                            body: { aiProcessing: true },
+                          });
+                          setProfile((old) => ({
+                            ...old,
+                            consents: result.consents,
+                          }));
+                        }
+                        const result = await service("interviewFollowUp", {
+                          body: {
+                            questionCode: step.code,
+                            turns: [
+                              {
+                                question: stories[step.code],
+                                answer: text.trim(),
+                              },
+                            ],
+                          },
+                        });
+                        setFollowUp(result.followUpQuestion);
+                        setFollowAsked((old) => ({
+                          ...old,
+                          [step.code]: true,
+                        }));
+                      })
+                    }
+                  >
+                    추가 질문 받기
+                  </button>
+                )}
+                {text.trim().length > 1000 && (
+                  <p className={s.muted}>
+                    추가 질문을 받으려면 답변을 1,000자 이내로 줄여 주세요.
+                  </p>
+                )}
+                {followAsked[step.code] && !followUp && (
+                  <p>추가 질문이 없어요. 다음으로 진행해 주세요.</p>
+                )}
                 {!p.consents.aiProcessing.agreed && (
                   <label className={s.check}>
                     <input
@@ -410,6 +476,8 @@ function InterviewForm({
               onClick={() => {
                 setIndex((n) => n - 1);
                 setText("");
+                setFollowUp(null);
+                setFollowAnswer("");
               }}
             >
               이전
@@ -418,7 +486,13 @@ function InterviewForm({
               className={s.button}
               disabled={m.pending || uncertain}
               onClick={() => {
-                if (lastStep) publicDialog.current?.showModal();
+                if (lastStep)
+                  m.run(async () => {
+                    await saveStep();
+                    setFinalSaved(true);
+                    setIndex(steps.length);
+                    setText("");
+                  });
                 else
                   m.run(async () => {
                     await saveStep();
@@ -444,6 +518,7 @@ function InterviewForm({
       {!step && (
         <>
           <p>현재까지 입력한 내용은 서버에 저장됐어요.</p>
+          <InterviewCandidates />
           {!p.completeness.isComplete && (
             <p>
               남은 필수정보는 내 정보에서 확인할 수 있어요. 경력·경험도 확인해

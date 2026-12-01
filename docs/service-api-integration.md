@@ -1,3 +1,16 @@
+## 2026-12-01 모드 전환 설정 제거
+
+시니어·중개기관·민간 서비스 모두 별도 AUTH_MODE 설정 없이 실제 API를 사용하도록 변경했습니다. 아래 과거 기록의 demo/api 환경변수 안내는 더 이상 적용하지 않습니다. BE 주소·로컬 개발 키와 사용자 세션 인증은 유지합니다. 기존 시연 코드는 보관하지만 일반 진입에서 선택하지 않습니다. 이 변경을 위해 infra에 모드 환경변수를 추가할 필요는 없습니다.
+
+## 2026-12-01 AI·OCR 후속 연결 (로컬)
+
+- 작업 브랜치: `feat/frontend-api-integration`. BE `feat/senior-profile-llm`의 `041c3252ace5654856b782d5d988af3a3160f26d` 기준 요청/응답과 컨트롤러를 확인했습니다. 확인 당시 Dev Swagger에는 새 5개 API가 없었습니다. 실제 AI 호출·사진 전송·계정 변경은 수행하지 않았습니다.
+- `POST /v1/seniors/me/interview/follow-up`, `POST /v1/seniors/me/interviews/extract`, `POST /v1/seniors/me/evidence-files`, `POST /v1/seniors/me/evidence-files/{fileKey}/ocr`, `GET /v1/seniors/me/experiences/{id}/file`을 연결했습니다. 업로드는 multipart Server Action, 사진 조회는 인증된 동일 출처 경로를 사용합니다. 키·쿠키를 브라우저로 반환하지 않습니다.
+- 인터뷰 추가 질문은 AI 동의 후 요청하고 답변과 함께 원문에 저장합니다. 인터뷰 완료 화면과 경력 탭에서 저장한 이야기의 후보를 요청할 수 있습니다. 후보는 선택·수정 후에만 저장하며 기존 선택형 답변을 자동 덮어쓰지 않습니다. 일부 저장 후 실패하면 성공 항목을 다시 보내지 않고, 결과가 불확실한 신규 저장은 중복 방지를 위해 멈춥니다.
+- 증빙은 BE 지원 범위인 경력/교육/자격 사진(JPG·PNG·WEBP·HEIC, 10MB 이하)만 받습니다. PDF·행정 서류 OCR은 지원하지 않습니다. OCR 실패도 업로드 성공일 수 있어 직접 입력을 허용합니다. WEBP·HEIC는 직접 입력합니다. 발급된 `fileKey`만 경력 생성/수정에 붙이고 null로 연결 해제합니다. 등록 파일은 24시간 유효하므로 만료 후 재업로드합니다.
+- AI/OCR 호출은 기존 10초 대신 최대 45초를 기다립니다(BE 추출 제한 20초). Server Action 제한을 multipart 여유를 포함해 11MB로 설정했습니다. 배포할 때 프록시의 본문 제한도 multipart 크기를 수용하는지 확인해야 합니다.
+- 이 작업으로 실제 음성 녹음/전사 API가 추가된 것은 아닙니다. 직접 쓴 인터뷰 원문을 사용합니다. Dev 배포 후 실제 AI/OCR 호출·사진 열기·경력 저장을 확인해야 하며, 별도 AUTH_MODE 환경변수 없이 실제 API를 사용합니다.
+
 # 서비스 API 연결 준비 현황
 
 ## 2026년 11월 30일 주석 20개 반영 결과

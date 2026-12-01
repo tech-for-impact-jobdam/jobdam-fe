@@ -649,6 +649,11 @@ export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: { status: number; code: string; message: string } };
 
-import type { ProfileInputs, ProfileData } from "./profile-contracts";
-export type ServiceInputs = CoreServiceInputs & ProfileInputs;
-export type ServiceData = CoreServiceData & ProfileData;
+import type {
+  ProfileInputs,
+  ProfileData,
+  AiInputs,
+  AiData,
+} from "./profile-contracts";
+export type ServiceInputs = CoreServiceInputs & ProfileInputs & AiInputs;
+export type ServiceData = CoreServiceData & ProfileData & AiData;

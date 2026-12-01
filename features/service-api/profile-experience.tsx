@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { InterviewCandidates } from "./profile-ai";
+import { ProfileEvidence, EvidencePhoto } from "./profile-evidence";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -52,16 +54,19 @@ export function ApiExperience() {
         ))}
       </div>
       <LoadState {...query} retry={query.refresh} />
+      {tab === 0 && <InterviewCandidates refresh={query.refresh} />}
       {tab === 2 ? (
-        <section className={s.card}>
-          <h2>증빙서류</h2>
-          <p>서류 등록과 OCR 연결을 준비 중이에요.</p>
+        <>
+          <ProfileEvidence refresh={query.refresh} />
           {query.data?.experiences
             .filter((item) => item.hasFile)
             .map((item) => (
-              <p key={item.id}>{item.title} · 증빙서류 등록됨</p>
+              <section className={s.card} key={item.id}>
+                <h2>{item.title}</h2>
+                <EvidencePhoto id={item.id} />
+              </section>
             ))}
-        </section>
+        </>
       ) : (
         query.data && (
           <ExperienceList
@@ -95,6 +100,7 @@ function ExperienceList({
       undefined,
     ),
     [remove, setRemove] = useState<Experience | null>(null),
+    [photo, setPhoto] = useState<Experience | null>(null),
     m = useMutation(),
     router = useRouter(),
     dialog = useRef<HTMLDialogElement>(null);
@@ -111,7 +117,16 @@ function ExperienceList({
               {label(item.source)}
               {item.acquiredYear ? " · " + item.acquiredYear + "년" : ""}
             </p>
-            {item.hasFile && <p>증빙 사진 열기는 아직 준비 중이에요.</p>}
+            {item.hasFile && <EvidencePhoto id={item.id} />}
+            {item.experienceType !== "LIFE" && (
+              <button
+                className={s.textButton}
+                disabled={m.pending}
+                onClick={() => setPhoto(item)}
+              >
+                {item.hasFile ? "증빙 사진 변경" : "증빙 사진 등록"}
+              </button>
+            )}
             <div className={s.nav}>
               <button
                 className={s.secondary}
@@ -135,6 +150,23 @@ function ExperienceList({
         ))
       ) : (
         <p>등록한 {kinds[kind]}이 없어요.</p>
+      )}
+      {photo && (
+        <section className={s.card}>
+          <h2>{photo.title} · 증빙 사진</h2>
+          <ProfileEvidence
+            key={photo.id}
+            existing={photo}
+            refresh={() => {
+              setPhoto(null);
+              refresh();
+              router.refresh();
+            }}
+          />
+          <button className={s.textButton} onClick={() => setPhoto(null)}>
+            닫기
+          </button>
+        </section>
       )}
       {editor === undefined ? (
         <button className={s.button} onClick={() => setEditor(null)}>
@@ -203,7 +235,8 @@ function ExperienceEditor({
     m = useMutation(),
     [uncertain, setUncertain] = useState(false),
     [step, setStep] = useState(0),
-    [entryKind, setEntryKind] = useState(kind);
+    [entryKind, setEntryKind] = useState(kind),
+    [detach, setDetach] = useState(false);
   const names = (
     entryKind === "CAREER" || entryKind === "LIFE"
       ? [
@@ -242,6 +275,7 @@ function ExperienceEditor({
           try {
             if (item) {
               const patch = experiencePatch(body, item);
+              if (detach) patch.fileKey = null;
               if (Object.keys(patch).length)
                 await service("saveExperience", {
                   params: { id: item.id },
@@ -318,6 +352,17 @@ function ExperienceEditor({
           />
         ))}
       </fieldset>
+      {item?.hasFile && (
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={detach}
+            disabled={m.pending}
+            onChange={(e) => setDetach(e.target.checked)}
+          />
+          증빙 사진 연결 해제
+        </label>
+      )}
       <div className={s.nav}>
         <button
           className={s.secondary}

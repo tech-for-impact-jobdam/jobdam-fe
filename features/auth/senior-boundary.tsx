@@ -13,18 +13,14 @@ export async function SeniorAuthBoundary({
   children: React.ReactNode;
 }) {
   const jar = await cookies();
-  const mode = process.env.SENIOR_AUTH_MODE === "api" ? "api" : "demo";
-  const session =
-    mode === "api"
-      ? await createSeniorAuth(jar).session()
-      : { ok: true as const, data: false };
+  const session = await createSeniorAuth(jar).session();
   return (
     <SeniorAuthProvider
       value={{
-        mode,
+        mode: "api",
         hasSession: session.ok && session.data,
         sessionError: session.ok ? null : session.error.message,
-        allowTestPhones: mode === "api" && allowsTestPhones(),
+        allowTestPhones: allowsTestPhones(),
         registrationPending: !!jar.get(SIGNUP_COOKIE)?.value,
       }}
     >

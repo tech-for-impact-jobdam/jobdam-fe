@@ -18,6 +18,8 @@ type Schema = {
   minLength?: number;
   maxLength?: number;
   minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
   minimum?: number;
   maximum?: number;
   minProperties?: number;
@@ -36,7 +38,7 @@ type Entry = {
   idempotent: boolean;
 };
 const catalog = catalogJson as unknown as Record<ServiceOperation, Entry>;
-function valid(value: unknown, s: Schema): boolean {
+export function valid(value: unknown, s: Schema): boolean {
   if (value === null) return !!s.nullable || !!s.enum?.includes(null);
   if (s.oneOf) return s.oneOf.some((option) => valid(value, option));
   if (s.enum && !s.enum.includes(value)) return false;
@@ -60,6 +62,10 @@ function valid(value: unknown, s: Schema): boolean {
     return (
       Array.isArray(value) &&
       (s.minItems === undefined || value.length >= s.minItems) &&
+      (s.maxItems === undefined || value.length <= s.maxItems) &&
+      (!s.uniqueItems ||
+        new Set(value.map((item) => JSON.stringify(item))).size ===
+          value.length) &&
       value.every((item) => !s.items || valid(item, s.items))
     );
   if (s.type === "object") {
@@ -79,7 +85,7 @@ function valid(value: unknown, s: Schema): boolean {
   return true;
 }
 // Return only documented response fields, never accidental upstream additions.
-function project(value: unknown, schema: Schema): unknown {
+export function project(value: unknown, schema: Schema): unknown {
   if (value === null) return null;
   if (schema.oneOf)
     return project(
@@ -112,22 +118,6 @@ export async function requestService(
   if (typeof operation !== "string" || !Object.hasOwn(catalog, operation))
     return fail(400, "INVALID_OPERATION", "요청할 작업을 확인해 주세요.");
   const entry = catalog[operation as ServiceOperation];
-  const enabled =
-    entry.role === "common" || entry.public
-      ? [
-          process.env.SENIOR_AUTH_MODE,
-          process.env.ORG_AUTH_MODE,
-          process.env.BUSINESS_AUTH_MODE,
-        ].includes("api")
-      : process.env[
-          entry.role === "senior"
-            ? "SENIOR_AUTH_MODE"
-            : entry.role === "org"
-              ? "ORG_AUTH_MODE"
-              : "BUSINESS_AUTH_MODE"
-        ] === "api";
-  if (!enabled)
-    return fail(400, "API_MODE_DISABLED", "현재는 화면 시연 모드입니다.");
   if (!input || typeof input !== "object" || Array.isArray(input))
     return fail(422, "VALIDATION_FAILED", "입력 내용을 확인해 주세요.");
   const data = input as {
@@ -195,6 +185,13 @@ export async function requestService(
       pathBase: "origin",
       method: entry.method,
       headers,
+      ...([
+        "interviewFollowUp",
+        "extractInterviews",
+        "retryEvidenceOcr",
+      ].includes(operation)
+        ? { timeoutMs: 45_000 }
+        : {}),
       ...(entry.body ? { body: JSON.stringify(data.body) } : {}),
     });
     if (response.status !== entry.status)
@@ -239,6 +236,8 @@ export async function requestService(
         410: "요청 기한이 지났습니다.",
         422: "입력 내용을 확인해 주세요.",
         429: "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+        502: "분석하지 못했어요. 입력한 내용은 유지됩니다. 다시 시도하거나 직접 입력해 주세요.",
+        504: "응답이 늦어지고 있어요. 다시 시도하거나 직접 입력해 주세요.",
       };
       return fail(
         error.status,

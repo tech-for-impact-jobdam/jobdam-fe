@@ -253,9 +253,6 @@ function serviceHarness(payload, status = 200) {
     TextEncoder,
     process: {
       env: {
-        SENIOR_AUTH_MODE: "api",
-        ORG_AUTH_MODE: "api",
-        BUSINESS_AUTH_MODE: "api",
         BE_BASE_URL: "https://example.test/api",
       },
     },
@@ -277,7 +274,12 @@ function serviceHarness(payload, status = 200) {
       throw Error("Unexpected test import: " + name);
     },
   });
-  return { request: exports.requestService, catalog };
+  return {
+    request: exports.requestService,
+    catalog,
+    valid: exports.valid,
+    project: exports.project,
+  };
 }
 function responseFixture(schema) {
   if (schema.oneOf) return responseFixture(schema.oneOf[0]);
@@ -875,3 +877,608 @@ for (const audience of ["org", "business"]) {
     });
   });
 }
+
+test("AI requests validate turn counts and unique interview IDs before reaching BE", async () => {
+  const h = serviceHarness({ followUpQuestion: null });
+  for (const turns of [
+    [],
+    Array.from({ length: 3 }, () => ({ question: "질문", answer: "답변" })),
+  ]) {
+    assert.equal(
+      (
+        await h.request("interviewFollowUp", {
+          body: { questionCode: "ROLE", turns },
+        })
+      ).error.status,
+      422,
+    );
+  }
+  assert.equal(
+    (
+      await h.request("extractInterviews", {
+        body: { interviewIds: ["31", "31"] },
+      })
+    ).error.status,
+    422,
+  );
+  assert.equal(
+    (
+      await h.request("interviewFollowUp", {
+        body: {
+          questionCode: "ROLE",
+          turns: [{ question: "이전 일", answer: "조리 보조" }],
+        },
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
+    (await h.request("retryEvidenceOcr", { params: { fileKey: "../other" } }))
+      .error.status,
+    422,
+  );
+});
+test("AI candidate responses are projected without accidental upstream secrets", async () => {
+  const payload = {
+    interviews: [{ id: "31", extractStatus: "DONE" }],
+    candidates: {
+      experiences: [
+        {
+          experienceType: "CAREER",
+          title: "조리 보조",
+          organizationName: null,
+          periodRange: null,
+          description: null,
+          skills: null,
+          categoryItemCode: null,
+          interviewId: "31",
+        },
+      ],
+      answers: [
+        {
+          itemCode: "PREF_TASK_MEAL",
+          level: 1,
+          textValue: null,
+          interviewId: "31",
+        },
+      ],
+    },
+  };
+  const result = await serviceHarness(payload).request("extractInterviews", {
+    body: { interviewIds: ["31"] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.candidates.experiences[0].interviewId, "31");
+  assert.equal(JSON.stringify(result).includes("private"), false);
+  payload.secret = "private";
+  assert.equal(
+    (await serviceHarness(payload).request("extractInterviews", { body: {} }))
+      .ok,
+    false,
+  );
+  delete payload.secret;
+  payload.candidates.answers[0].level = 3;
+  assert.equal(
+    (await serviceHarness(payload).request("extractInterviews", { body: {} }))
+      .ok,
+    false,
+  );
+});
+test("evidence attachment accepts issued keys and explicit removal, rejects paths", async () => {
+  const h = serviceHarness({});
+  assert.equal(
+    h.valid({ fileKey: "ev_" + "a".repeat(32) }, h.catalog.saveExperience.body),
+    true,
+  );
+  assert.equal(h.valid({ fileKey: null }, h.catalog.saveExperience.body), true);
+  assert.equal(
+    h.valid({ fileKey: "/some/file" }, h.catalog.saveExperience.body),
+    false,
+  );
+  assert.equal(h.catalog.retryEvidenceOcr.body, null);
+});
+test("evidence upload validates size, format and type before sending photos", () => {
+  const { evidenceError } = load("../features/service-api/evidence-policy.ts");
+  assert.equal(
+    evidenceError({ name: "photo.jpg", size: 10 * 1024 * 1024 }, "LICENSE"),
+    "",
+  );
+  for (const [file, type] of [
+    [{ name: "photo.jpg", size: 0 }, "LICENSE"],
+    [{ name: "photo.jpg", size: 10 * 1024 * 1024 + 1 }, "LICENSE"],
+    [{ name: "document.pdf", size: 100 }, "LICENSE"],
+    [{ name: "photo.png", size: 100 }, "OTHER"],
+  ])
+    assert.notEqual(evidenceError(file, type), "");
+});
+function uploadHarness({ session = "session", payload, status = 201 } = {}) {
+  const exports = {},
+    calls = [];
+  const h = serviceHarness({});
+  vm.runInNewContext(
+    ts.transpileModule(
+      readFileSync(
+        new URL("../features/service-api/evidence-actions.ts", import.meta.url),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText,
+    {
+      exports,
+      File,
+      FormData,
+      process: { env: {} },
+      require(name) {
+        if (name === "next/headers")
+          return {
+            cookies: async () => ({
+              get: () => (session ? { value: session } : undefined),
+            }),
+          };
+        if (name === "../auth/senior-service")
+          return { SESSION_COOKIE: "session" };
+        if (name === "../../lib/server/be-fetch")
+          return {
+            beFetch: async (path, options) => {
+              calls.push({ path, options });
+              return Response.json(payload, { status });
+            },
+            BeHttpError: class extends Error {},
+          };
+        if (name === "./server") return { valid: h.valid, project: h.project };
+        if (name === "./evidence-schema.json")
+          return JSON.parse(
+            readFileSync(
+              new URL(
+                "../features/service-api/evidence-schema.json",
+                import.meta.url,
+              ),
+            ),
+          );
+        if (name === "./evidence-policy")
+          return load("../features/service-api/evidence-policy.ts");
+        throw Error(name);
+      },
+    },
+  );
+  return { upload: exports.uploadEvidence, calls };
+}
+test("photo upload is authenticated multipart, strips unknown fields and keeps the key server side", async () => {
+  const data = {
+    fileKey: "ev_" + "a".repeat(32),
+    expiresAt: "2026-12-02T00:00:00Z",
+    ocr: {
+      status: "FAILED",
+      candidate: null,
+      lowConfidenceFields: [],
+      rawText: null,
+    },
+  };
+  const h = uploadHarness({ payload: data });
+  const form = new FormData();
+  form.set("file", new File(["photo"], "photo.png", { type: "image/png" }));
+  form.set("docType", "LICENSE");
+  form.set("ocr", "true");
+  form.set("Cookie", "attacker");
+  const result = await h.upload(form);
+  assert.equal(result.ok, true);
+  assert.equal(h.calls[0].path, "/v1/seniors/me/evidence-files");
+  assert.equal(h.calls[0].options.headers.Cookie, "session=session");
+  assert.equal(h.calls[0].options.headers["Content-Type"], undefined);
+  assert.equal(h.calls[0].options.body.get("Cookie"), null);
+  assert.equal(JSON.stringify(result).includes("secret"), false);
+  const unauth = uploadHarness({ session: null });
+  assert.equal((await unauth.upload(form)).error.status, 401);
+  assert.equal(unauth.calls.length, 0);
+  const noMode = uploadHarness({ payload: data });
+  assert.equal((await noMode.upload(form)).ok, true);
+});
+
+test("evidence photo route authenticates requests and never exposes BE location", async () => {
+  function routeHarness({ session = "session", type = "image/png" } = {}) {
+    const exports = {},
+      calls = [];
+    vm.runInNewContext(
+      ts.transpileModule(
+        readFileSync(
+          new URL(
+            "../app/senior/experience/evidence/[id]/route.ts",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+        {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+          },
+        },
+      ).outputText,
+      {
+        exports,
+        Response,
+        process: { env: {} },
+        require(name) {
+          if (name === "next/headers")
+            return {
+              cookies: async () => ({
+                get: () => (session ? { value: session } : undefined),
+              }),
+            };
+          if (name.endsWith("senior-service"))
+            return { SESSION_COOKIE: "session" };
+          if (name.endsWith("be-fetch"))
+            return {
+              BeHttpError: class extends Error {},
+              beFetch: async (path, options) => {
+                calls.push({ path, options });
+                return new Response("photo", {
+                  headers: { "Content-Type": type },
+                });
+              },
+            };
+          throw Error(name);
+        },
+      },
+    );
+    return {
+      get: (id) => exports.GET(null, { params: Promise.resolve({ id }) }),
+      calls,
+    };
+  }
+  const h = routeHarness(),
+    response = await h.get("31");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(h.calls[0].options.headers.Cookie, "session=session");
+  assert.equal(await response.text(), "photo");
+  const unauth = routeHarness({ session: null });
+  assert.equal((await unauth.get("31")).status, 401);
+  assert.equal(unauth.calls.length, 0);
+  const invalid = routeHarness();
+  assert.equal((await invalid.get("../other")).status, 404);
+  assert.equal(invalid.calls.length, 0);
+  assert.equal(
+    (await routeHarness({ type: "text/html" }).get("31")).status,
+    503,
+  );
+});
+
+test("AI review never saves extracted suggestions until the user selects and confirms", async () => {
+  const exports = {},
+    states = [],
+    calls = [];
+  let cursor = 0;
+  const element = (type, props) => ({ type, props });
+  vm.runInNewContext(
+    ts.transpileModule(
+      readFileSync(
+        new URL("../features/service-api/profile-ai.tsx", import.meta.url),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText,
+    {
+      exports,
+      require(name) {
+        if (name === "react/jsx-runtime")
+          return { jsx: element, jsxs: element };
+        if (name === "react")
+          return {
+            useState(initial) {
+              const index = cursor++;
+              if (!(index in states)) states[index] = initial;
+              return [
+                states[index],
+                (value) => {
+                  states[index] =
+                    typeof value === "function" ? value(states[index]) : value;
+                },
+              ];
+            },
+          };
+        if (name === "next/navigation")
+          return { useRouter: () => ({ refresh() {} }) };
+        if (name === "./profile-fields") return { ContractInput: () => null };
+        if (name === "./profile-metadata.json") return metadata;
+        if (name === "../senior/senior.module.css") return {};
+        if (name === "./client")
+          return {
+            ServiceError: class extends Error {},
+            useMutation: () => ({
+              pending: false,
+              message: "",
+              setMessage() {},
+              run: (fn) => fn(),
+            }),
+            service: async (operation, input) => {
+              calls.push({ operation, input });
+              if (operation === "interviewState")
+                return {
+                  aiConsent: true,
+                  speakingQuestions: [{ interviewId: "31" }],
+                };
+              if (operation === "profileQuestions")
+                return {
+                  fields: [
+                    {
+                      questions: [
+                        {
+                          items: [
+                            { code: "TASK", label: "할 수 있는 일" },
+                            { code: "OLD", label: "기존 답변" },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                };
+              if (operation === "seniorProfile")
+                return { answers: [{ itemCode: "OLD", level: 0 }] };
+              if (operation === "extractInterviews")
+                return {
+                  interviews: [{ id: "31", extractStatus: "DONE" }],
+                  candidates: {
+                    experiences: [
+                      {
+                        experienceType: "CAREER",
+                        title: "조리 보조",
+                        organizationName: null,
+                        periodRange: null,
+                        description: null,
+                        skills: null,
+                        categoryItemCode: null,
+                        interviewId: "31",
+                      },
+                    ],
+                    answers: [
+                      {
+                        itemCode: "OLD",
+                        level: 1,
+                        textValue: null,
+                        interviewId: "31",
+                      },
+                      {
+                        itemCode: "TASK",
+                        level: 1,
+                        textValue: null,
+                        interviewId: "31",
+                      },
+                    ],
+                  },
+                };
+              return {};
+            },
+          };
+        throw Error(name);
+      },
+    },
+  );
+  function nodes(root) {
+    if (!root) return [];
+    if (Array.isArray(root)) return root.flatMap(nodes);
+    if (typeof root !== "object") return [root];
+    return [root, ...nodes(root.props?.children)];
+  }
+  function render() {
+    cursor = 0;
+    return nodes(exports.InterviewCandidates({}));
+  }
+  const text = (node) =>
+    nodes(node)
+      .filter((n) => typeof n === "string")
+      .join("");
+  await render()
+    .find((n) => n.type === "button" && text(n) === "이야기에서 찾아보기")
+    .props.onClick();
+  let tree = render();
+  assert.equal(
+    calls.some(
+      (c) => c.operation.startsWith("create") || c.operation.startsWith("save"),
+    ),
+    false,
+  );
+  assert.equal(
+    tree.filter((n) => n.type === "input" && n.props.type === "checkbox")
+      .length,
+    2,
+  ); // Existing answer is excluded.
+  tree
+    .find((n) => n.type === "input" && n.props.type === "checkbox")
+    .props.onChange();
+  tree = render();
+  await tree
+    .find((n) => n.type === "button" && text(n) === "선택한 내용 저장")
+    .props.onClick();
+  const writes = calls.filter(
+    (c) => c.operation.startsWith("create") || c.operation.startsWith("save"),
+  );
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].operation, "createExperiences");
+  assert.equal(writes[0].input.body.experiences[0].source, "INTERVIEW");
+  assert.equal(writes[0].input.body.experiences[0].interviewId, "31");
+  assert.equal(
+    exports.storyText("첫 답변", "추가 질문", "둘째 답변"),
+    "첫 답변\n\n추가 질문\n둘째 답변",
+  );
+});
+
+test("interview follow-up disappears after success, stays hidden on editing and is independent per question", async () => {
+  const exports = {},
+    states = [],
+    calls = [];
+  let cursor = 0;
+  const profile = {
+    basicInfo: { name: "테스트" },
+    answers: [],
+    workRegion: { regionAny: true, regionIds: [] },
+    completeness: {
+      isComplete: false,
+      missingBasicInfo: [],
+      missingFields: [],
+    },
+    consents: { aiProcessing: { agreed: true } },
+  };
+  const data = {
+    seniorProfile: profile,
+    profileQuestions: { fields: [] },
+    profileRegions: { regions: [] },
+    interviewState: {
+      aiConsent: true,
+      speakingQuestions: [
+        { questionCode: "ROLE", answered: false },
+        { questionCode: "STORY", answered: false },
+      ],
+    },
+  };
+  const element = (type, props) => ({ type, props });
+  vm.runInNewContext(
+    ts.transpileModule(
+      readFileSync(
+        new URL(
+          "../features/service-api/profile-interview.tsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText,
+    {
+      exports,
+      require(name) {
+        if (name === "react/jsx-runtime")
+          return { jsx: element, jsxs: element };
+        if (name === "react")
+          return {
+            useRef: () => ({ current: null }),
+            useState(initial) {
+              const index = cursor++;
+              if (!(index in states))
+                states[index] =
+                  typeof initial === "function" ? initial() : initial;
+              return [
+                states[index],
+                (v) => {
+                  states[index] =
+                    typeof v === "function" ? v(states[index]) : v;
+                },
+              ];
+            },
+          };
+        if (name === "next/navigation")
+          return {
+            useRouter: () => ({ push() {}, refresh() {} }),
+            useSearchParams: () => ({ get: () => null }),
+          };
+        if (name === "./client")
+          return {
+            ServiceError: class extends Error {},
+            LoadState: () => null,
+            useService: (operation) => ({
+              data: data[operation],
+              error: "",
+              loading: false,
+              refresh() {},
+            }),
+            useMutation: () => ({
+              pending: false,
+              message: "",
+              setMessage() {},
+              run: (fn) => fn(),
+            }),
+            service: async (operation, input) => {
+              calls.push({ operation, input });
+              return operation === "interviewFollowUp"
+                ? { followUpQuestion: "어떤 일을 하셨나요?" }
+                : {};
+            },
+          };
+        if (name === "./profile-model") return model;
+        if (name === "./profile-metadata.json") return metadata;
+        if (name === "./profile-ai")
+          return {
+            InterviewCandidates: () => null,
+            storyText: (t, q, a) => (q && a ? t + "\n" + q + "\n" + a : t),
+          };
+        if (name === "./profile-question-fields") return {};
+        if (name === "./profile-fields") return {};
+        if (name === "../senior/public-consent-dialog") return {};
+        if (name === "next/link") return {};
+        if (name === "../senior/senior.module.css") return {};
+        throw Error(name);
+      },
+    },
+  );
+  function nodes(root) {
+    if (!root) return [];
+    if (Array.isArray(root)) return root.flatMap(nodes);
+    if (typeof root !== "object") return [root];
+    if (typeof root.type === "function") return nodes(root.type(root.props));
+    return [root, ...nodes(root.props?.children)];
+  }
+  const text = (node) =>
+    nodes(node)
+      .filter((n) => typeof n === "string")
+      .join("");
+  const render = () => {
+    cursor = 0;
+    return nodes(exports.ApiInterview());
+  };
+  let tree = render();
+  tree
+    .find((n) => n.type === "textarea")
+    .props.onChange({ target: { value: "조리 보조로 일했어요" } });
+  tree = render();
+  await tree
+    .find((n) => n.type === "button" && text(n) === "추가 질문 받기")
+    .props.onClick();
+  tree = render();
+  assert.equal(
+    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+    false,
+  );
+  assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+  tree
+    .find((n) => n.type === "textarea")
+    .props.onChange({ target: { value: "학교 조리 보조로 일했어요" } });
+  tree = render();
+  assert.equal(
+    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+    false,
+  );
+  assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+  await tree
+    .find((n) => n.type === "button" && text(n) === "다음")
+    .props.onClick();
+  await new Promise(setImmediate);
+  tree = render();
+  assert.equal(
+    tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+    true,
+  );
+  assert.equal(
+    calls.filter((c) => c.operation === "interviewFollowUp").length,
+    1,
+  );
+});

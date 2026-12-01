@@ -2,7 +2,7 @@
 import { createContext, useContext } from "react";
 import type { AuthMode } from "./contracts";
 export const SeniorAuthContext = createContext({
-  mode: "demo" as AuthMode,
+  mode: "api" as AuthMode,
   hasSession: false,
   registrationPending: false,
   sessionError: null as string | null,

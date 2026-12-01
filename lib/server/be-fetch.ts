@@ -3,7 +3,7 @@ import "server-only";
 export type BeFetchOptions = Omit<
   RequestInit,
   "cache" | "redirect" | "credentials"
-> & { pathBase?: "configured" | "origin" };
+> & { pathBase?: "configured" | "origin"; timeoutMs?: number };
 
 export class BeHttpError extends Error {
   readonly status: number;
@@ -52,7 +52,11 @@ export async function beFetch(
       "BE 요청은 /health처럼 /로 시작하는 상대 경로를 사용하세요.",
     );
   }
-  const { pathBase = "configured", ...fetchOptions } = options;
+  const {
+    pathBase = "configured",
+    timeoutMs = 10_000,
+    ...fetchOptions
+  } = options;
   if (pathBase === "origin" && !path.startsWith("/v1/"))
     throw new Error("호스트 기준 요청은 /v1/ API 경로만 사용할 수 있습니다.");
   const requestBase = pathBase === "origin" ? baseUrl.origin : base;
@@ -77,7 +81,9 @@ export async function beFetch(
     headers.set("X-Dev-Api-Key", key);
   }
 
-  const timeout = AbortSignal.timeout(10_000);
+  const timeout = AbortSignal.timeout(
+    Math.min(60_000, Math.max(1000, timeoutMs)),
+  );
   let response: Response;
   try {
     response = await fetch(url, {
@@ -122,6 +128,12 @@ export async function beFetch(
       "OFFER_ALREADY_CLOSED",
       "TALENT_NOT_AVAILABLE",
       "NO_RECEIVING_ORG",
+      "CONSENT_REQUIRED",
+      "PROFILE_NOT_CREATED",
+      "FILE_TOO_LARGE",
+      "UNSUPPORTED_FILE_TYPE",
+      "FILE_EXPIRED",
+      "AI_UNAVAILABLE",
     ]);
     const info: { code?: string; resendAvailableAt?: string } = {};
     const reader = response.body?.getReader();

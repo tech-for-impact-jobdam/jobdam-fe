@@ -85,6 +85,7 @@ export type ProfileInputs = {
           | "PREF_TASK_CRAFT"
           | "PREF_TASK_DELIVERY"
           | null;
+        fileKey?: string | null;
         source?: "SELF" | "INTERVIEW" | "OCR";
         interviewId?: string | null;
       }>;
@@ -93,6 +94,7 @@ export type ProfileInputs = {
   saveExperience: {
     params: { id: string };
     body: {
+      fileKey?: string | null;
       title?: string;
       organizationName?: string | null;
       periodRange?: "UNDER_3Y" | "3_TO_10Y" | "OVER_10Y" | null;
@@ -397,4 +399,62 @@ export type ProfileData = {
       missingFields: Array<string>;
     };
   };
+};
+
+export type SpeakingCode = "ROLE" | "STORY" | "TASKS";
+export type ExperienceCandidate = {
+  experienceType: "CAREER" | "LIFE";
+  title: string;
+  organizationName: string | null;
+  periodRange: "UNDER_3Y" | "3_TO_10Y" | "OVER_10Y" | null;
+  description: string | null;
+  skills: string | null;
+  categoryItemCode: ProfileInputs["createExperiences"]["body"]["experiences"][number]["categoryItemCode"];
+  interviewId: string;
+};
+export type AnswerCandidate = {
+  itemCode: string;
+  level: 1;
+  textValue: null;
+  interviewId: string;
+};
+export type OcrResult = {
+  status: "DONE" | "FAILED" | "SKIPPED";
+  candidate: {
+    experienceType: "LICENSE" | "EDUCATION" | "CAREER";
+    title: string | null;
+    organizationName: string | null;
+    acquiredYear: number | null;
+    periodNote: string | null;
+  } | null;
+  lowConfidenceFields: Array<
+    "title" | "organizationName" | "acquiredYear" | "periodNote"
+  >;
+  rawText: string | null;
+};
+export type EvidenceUpload = {
+  fileKey: string;
+  expiresAt: string;
+  ocr: OcrResult;
+};
+export type AiInputs = {
+  interviewFollowUp: {
+    body: {
+      questionCode: SpeakingCode;
+      turns: Array<{ question: string; answer: string }>;
+    };
+  };
+  extractInterviews: { body: { interviewIds?: string[] } };
+  retryEvidenceOcr: { params: { fileKey: string } };
+};
+export type AiData = {
+  interviewFollowUp: { followUpQuestion: string | null };
+  extractInterviews: {
+    interviews: Array<{ id: string; extractStatus: "DONE" }>;
+    candidates: {
+      experiences: ExperienceCandidate[];
+      answers: AnswerCandidate[];
+    };
+  };
+  retryEvidenceOcr: { ocr: OcrResult };
 };

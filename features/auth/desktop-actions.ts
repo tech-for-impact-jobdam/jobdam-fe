@@ -2,15 +2,16 @@
 import { cookies } from "next/headers";
 import { createSeniorAuth } from "./senior-service";
 function roleConfig(audience: unknown) {
-  if (audience === "org" && process.env.ORG_AUTH_MODE === "api")
-    return "ORG_STAFF" as const;
-  if (audience === "business" && process.env.BUSINESS_AUTH_MODE === "api")
-    return "BUSINESS" as const;
+  if (audience === "org") return "ORG_STAFF" as const;
+  if (audience === "business") return "BUSINESS" as const;
   return null;
 }
 const disabled = () => ({
   ok: false as const,
-  error: { code: "API_MODE_DISABLED", message: "현재는 화면 시연 모드입니다." },
+  error: {
+    code: "INVALID_AUDIENCE",
+    message: "로그인할 서비스를 확인해 주세요.",
+  },
 });
 export async function sendDesktopOtp(audience: unknown, input: unknown) {
   const role = roleConfig(audience);

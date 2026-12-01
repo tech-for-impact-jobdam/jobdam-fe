@@ -96,4 +96,4 @@ GitHub Actions의 `Deploy FE to dev`에서 배포할 브랜치를 선택해 수�
 
 ### 시니어 실제 인증 API 준비
 
-기존 화면 시연과 별도로 시니어 인증·가입 API 연결을 준비했습니다. `.env.local`의 `SENIOR_AUTH_MODE=api`로 켜며, 서버 미배포 시 성공시키지 않고 오류를 표시합니다. [단계별 연결 안내와 남은 확인 사항](docs/senior-auth-api.md)을 참고하세요.
+시니어·기관·민간 서비스는 별도 모드 환경변수 없이 실제 인증·업무 API를 사용합니다. 로컬은 `.env.local`에 BE 주소와 개발 키를 설정하며, 서버 미배포 시 오류를 표시합니다. [단계별 연결 안내와 남은 확인 사항](docs/senior-auth-api.md)을 참고하세요.
