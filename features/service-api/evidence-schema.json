@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "fileKey": {
+      "type": "string"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ocr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["DONE", "FAILED", "SKIPPED"]
+        },
+        "candidate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "experienceType": {
+              "type": "string",
+              "enum": ["LICENSE", "EDUCATION", "CAREER"]
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 100,
+              "nullable": true
+            },
+            "organizationName": {
+              "type": "string",
+              "maxLength": 100,
+              "nullable": true
+            },
+            "acquiredYear": {
+              "type": "integer",
+              "minimum": 1940,
+              "nullable": true
+            },
+            "periodNote": {
+              "type": "string",
+              "maxLength": 100,
+              "nullable": true
+            }
+          },
+          "required": [
+            "experienceType",
+            "title",
+            "organizationName",
+            "acquiredYear",
+            "periodNote"
+          ],
+          "nullable": true,
+          "description": "DONE일 때만. 찾지 못한 값은 null. experienceType은 docType과 같습니다."
+        },
+        "lowConfidenceFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["title", "organizationName", "acquiredYear", "periodNote"]
+          },
+          "description": "인식 신뢰도가 0.8 미만인 필드"
+        },
+        "rawText": {
+          "type": "string",
+          "description": "인식된 전체 텍스트 (최대 5000자)",
+          "nullable": true
+        }
+      },
+      "required": ["status", "candidate", "lowConfidenceFields", "rawText"]
+    }
+  },
+  "required": ["fileKey", "expiresAt", "ocr"],
+  "example": {
+    "fileKey": "ev_8f3c1a0b2d4e6f708192a3b4c5d6e7f8",
+    "expiresAt": "2026-12-02T01:40:00.000Z",
+    "ocr": {
+      "status": "DONE",
+      "candidate": {
+        "experienceType": "LICENSE",
+        "title": "요양보호사 1급",
+        "organizationName": "대전광역시장",
+        "acquiredYear": 2018,
+        "periodNote": null
+      },
+      "lowConfidenceFields": ["acquiredYear"],
+      "rawText": "요양보호사 자격증\n성명 예시\n2018년 3월 2일\n대전광역시장"
+    }
+  }
+}

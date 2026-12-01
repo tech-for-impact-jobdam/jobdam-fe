@@ -10,8 +10,10 @@ export async function GET() {
     if (
       !health ||
       typeof health !== "object" ||
-      !("status" in health) || health.status !== "ok" ||
-      !("service" in health) || health.service !== "jobdam-be"
+      !("status" in health) ||
+      health.status !== "ok" ||
+      !("service" in health) ||
+      health.service !== "jobdam-be"
     ) {
       throw new Error("Unexpected BE health response");
     }

@@ -4,11 +4,11 @@
 
 ## 환경별 연결
 
-| 환경 | BE_BASE_URL | DEV_API_KEY |
-|---|---|---|
-| 로컬 `pnpm dev` (`NODE_ENV=development`) | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. `X-Dev-Api-Key` 헤더로 전송 |
-| EC2의 Next.js (`NODE_ENV=production`) | GitHub Secret의 `http://backend:4000/api` | 설정하지 않음. 내부 통신에는 키 불필요 |
-| 로컬 `pnpm build` / `pnpm start` | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. production 모드에서도 헤더로 전송 |
+| 환경                                     | BE_BASE_URL                                             | DEV_API_KEY                             |
+| ---------------------------------------- | ------------------------------------------------------- | --------------------------------------- |
+| 로컬 `pnpm dev` (`NODE_ENV=development`) | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. `X-Dev-Api-Key` 헤더로 전송       |
+| EC2의 Next.js (`NODE_ENV=production`)    | GitHub Secret의 `http://backend:4000/api`               | 설정하지 않음. 내부 통신에는 키 불필요  |
+| 로컬 `pnpm build` / `pnpm start`         | `.env.local`의 `https://jobdam-api-dev.duckdns.org/api` | 필수. production 모드에서도 헤더로 전송 |
 
 Dev 주소는 FE 레포의 Actions Secret `BE_BASE_URL`에 저장한다. FE workflow가 이 값을 EC2의 `deploy-fe.sh`에 전달하면 Compose가 컨테이너 실행 환경변수로 주입한다. 성공한 설정은 EC2의 `/opt/jobdam/.frontend.env`에 보관하므로 BE·infra 재배포와 인증서 갱신에서도 유지된다. 배포 실패 시 FE 이미지와 주소를 함께 복원한다. Secret 변경은 다음 FE 배포 때 반영된다.
 
@@ -71,7 +71,7 @@ const response = await beFetch("/users", {
 
 위 `/users`는 사용법 예시이며 아직 구현된 BE API가 아니다. 인증이 필요한 API는 검증한 사용자 토큰을 명시적으로 `Authorization` 등에 넣는다. 이 함수는 브라우저의 쿠키·헤더를 자동 전달하지 않는다.
 
-호출은 기본 10초 제한, `cache: "no-store"`, `redirect: "error"`를 사용한다. 호출자가 `signal`을 전달하면 취소 신호도 함께 적용한다. 리다이렉트로 키가 다른 서버에 전달되지 않으며 호출자가 준 `X-Dev-Api-Key`는 항상 제거한 뒤 서버의 `DEV_API_KEY`에 값이 있을 때만 그 값으로 설정한다. HTTP 오류는 상태 코드가 있는 `BeHttpError`로 전달하고 upstream 응답 본문이나 비밀값은 오류 메시지에 포함하지 않는다. 성공한 응답 내용은 각 기능에서 스키마 검증 후 사용한다.
+호출은 기본 10초 제한, `cache: "no-store"`, `redirect: "error"`를 사용한다. 호출자가 `signal`을 전달하면 취소 신호도 함께 적용한다. 리다이렉트로 키가 다른 서버에 전달되지 않으며 호출자가 준 `X-Dev-Api-Key`는 항상 제거한 뒤 서버의 `DEV_API_KEY`에 값이 있을 때만 그 값으로 설정한다. HTTP 오류는 상태 코드가 있는 `BeHttpError`로 전달한다. 인증에서 필요한 알려진 오류 코드와 유효한 재발송 시각만 최대 16KB 안에서 읽고, upstream 메시지·임의 응답 본문·비밀값은 오류 메시지에 포함하지 않는다. 성공한 응답 내용은 각 기능에서 스키마 검증 후 사용한다.
 
 ## 연결 확인
 

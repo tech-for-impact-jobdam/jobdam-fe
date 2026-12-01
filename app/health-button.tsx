@@ -19,8 +19,10 @@ export default function HealthButton() {
         response.ok &&
         health !== null &&
         typeof health === "object" &&
-        "status" in health && health.status === "ok" &&
-        "backend" in health && health.backend === "ok";
+        "status" in health &&
+        health.status === "ok" &&
+        "backend" in health &&
+        health.backend === "ok";
 
       window.alert(isHealthy ? "health함!" : "health 안 함!");
     } catch {
