@@ -1,0 +1,56 @@
+/* JOB담 어르신 UI · v0.2 · 2026-12-02. Official, unmodified KoddiUD webfonts. */
+@font-face {
+  font-family: "KoddiUD OnGothic";
+  src: url("/fonts/koddiud/KoddiUDOnGothic-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "KoddiUD OnGothic";
+  src: url("/fonts/koddiud/KoddiUDOnGothic-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "KoddiUD OnGothic";
+  src: url("/fonts/koddiud/KoddiUDOnGothic-ExtraBold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+:root {
+  --sd-font:
+    "KoddiUD OnGothic", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --sd-ink: #171a1f;
+  --sd-muted: #505660;
+  --sd-paper: #fffdf7;
+  --sd-surface: #ffffff;
+  --sd-blue: #1643c7;
+  --sd-blue-hover: #1035a3;
+  --sd-red: #e63b26;
+  --sd-yellow: #ffd52a;
+  --sd-danger: #9f1b13;
+  --sd-success: #105b39;
+  --sd-line: #737983;
+  --sd-soft: #f0f3f8;
+  --sd-blue-soft: #eef3ff;
+  --sd-red-soft: #fff1ed;
+  --sd-green-soft: #edf8f1;
+  --sd-text-small: 1.125rem;
+  --sd-text-body: 1.25rem;
+  --sd-text-title: 1.75rem;
+  --sd-text-heading: 2rem;
+  --sd-leading: 1.6;
+  --sd-radius-control: 1.5rem;
+  --sd-radius-card: 2rem;
+  --sd-radius-pill: 999px;
+  --sd-space-1: 0.5rem;
+  --sd-space-2: 1rem;
+  --sd-space-3: 1.5rem;
+  --sd-space-4: 2rem;
+  --sd-space-5: 3rem;
+  --sd-target: 3.5rem;
+  --sd-target-primary: 4rem;
+}

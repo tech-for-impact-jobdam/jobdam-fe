@@ -1,9 +1,9 @@
 .shell {
   min-height: 100vh;
-  background: #f7f8f3;
-  color: #202b25;
-  font-family: Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  font-size: 18px;
+  background: var(--sd-paper);
+  color: var(--sd-ink);
+  font-family: var(--sd-font);
+  font-size: var(--sd-text-small);
   line-height: 1.7;
 }
 .header {
@@ -14,18 +14,18 @@
   max-width: 920px;
   margin: auto;
   padding: 24px;
-  border-bottom: 1px solid #dce3d9;
+  border-bottom: 1px solid #d4d8de;
 }
 .header > a {
-  font-size: 28px;
-  font-weight: 900;
+  font-size: var(--sd-text-title);
+  font-weight: 800;
   color: #111;
   text-decoration: none;
   letter-spacing: -1px;
 }
 .header > span {
-  font-size: 15px;
-  color: #536058;
+  font-size: var(--sd-text-small);
+  color: var(--sd-muted);
 }
 .main {
   max-width: 800px;
@@ -38,7 +38,7 @@
 .intro h1 {
   font-size: clamp(28px, 5vw, 40px);
   line-height: 1.35;
-  font-weight: 750;
+  font-weight: 700;
   letter-spacing: -1px;
   margin: 8px 0 16px;
   overflow-wrap: anywhere;
@@ -47,22 +47,22 @@
   margin: 0;
 }
 .eyebrow {
-  font-size: 16px;
+  font-size: var(--sd-text-small);
   font-weight: 700;
-  color: #245846;
+  color: var(--sd-blue);
 }
 .notice {
   padding: 16px 20px;
   border-radius: 12px;
-  background: #eaf0e4;
-  color: #384c3e;
-  font-size: 16px;
+  background: var(--sd-blue-soft);
+  color: var(--sd-ink);
+  font-size: var(--sd-text-small);
   margin-bottom: 28px;
 }
 .filters {
   background: #fff;
   padding: 24px;
-  border: 1px solid #dce3d9;
+  border: 1px solid #d4d8de;
   border-radius: 16px;
 }
 .count {
@@ -77,7 +77,7 @@
   gap: 20px;
 }
 .card {
-  border: 1px solid #dce3d9;
+  border: 1px solid #d4d8de;
   border-radius: 16px;
   background: #fff;
   padding: 28px;
@@ -88,7 +88,7 @@
 }
 .card h2,
 .empty h2 {
-  font-size: 24px;
+  font-size: var(--sd-text-title);
   font-weight: 700;
   line-height: 1.4;
   margin: 12px 0;
@@ -104,11 +104,11 @@
 }
 .badge {
   display: inline-block;
-  background: #edf3ed;
-  color: #245846;
+  background: var(--sd-blue-soft);
+  color: var(--sd-blue);
   border-radius: 6px;
   padding: 4px 10px;
-  font-size: 15px;
+  font-size: var(--sd-text-small);
   font-weight: 700;
 }
 .facts {
@@ -122,7 +122,7 @@
   gap: 12px;
 }
 .facts dt {
-  color: #536058;
+  color: var(--sd-muted);
 }
 .facts dd {
   margin: 0;
@@ -140,7 +140,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 52px;
-  color: #245846;
+  color: var(--sd-blue);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 5px;
@@ -150,8 +150,8 @@
   margin-bottom: 12px;
 }
 .feedback {
-  font-size: 16px;
-  color: #245846;
+  font-size: var(--sd-text-small);
+  color: var(--sd-blue);
 }
 .feedback:empty {
   display: none;
@@ -163,20 +163,20 @@
   margin: 12px 0;
 }
 .localNote {
-  font-size: 16px;
-  color: #536058;
+  font-size: var(--sd-text-small);
+  color: var(--sd-muted);
 }
 .empty {
   text-align: center;
   padding: 40px 24px;
   border-radius: 16px;
   background: #fff;
-  border: 1px solid #dce3d9;
+  border: 1px solid #d4d8de;
 }
 
 .shell a:focus-visible,
 .shell button:focus-visible {
-  outline: 3px solid #245846;
+  outline: 3px solid var(--sd-blue);
   outline-offset: 4px;
   border-radius: 4px;
 }
@@ -205,7 +205,7 @@
     padding: 16px 20px;
   }
   .header > span {
-    font-size: 13px;
+    font-size: var(--sd-text-small);
   }
   .main {
     padding: 24px 16px;
@@ -223,16 +223,16 @@
 .participationNote {
   margin: 16px 0 24px;
   padding: 16px 18px;
-  border-left: 3px solid #aab8ac;
-  background: #eef1eb;
-  color: #384c3e;
-  font-size: 16px;
+  border-left: 3px solid var(--sd-line);
+  background: var(--sd-soft);
+  color: var(--sd-ink);
+  font-size: var(--sd-text-small);
 }
 .detailButton,
 .interestButton {
   display: flex;
   width: 100%;
-  min-height: 56px;
+  min-height: var(--sd-target);
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -244,11 +244,11 @@
 }
 .detailButton {
   color: #fff;
-  background: #31594a;
+  background: var(--sd-blue);
   text-decoration: none;
 }
 .detailButton:hover {
-  background: #244537;
+  background: var(--sd-blue-hover);
 }
 .interestControl {
   width: 100%;
@@ -262,11 +262,11 @@
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
 .jobSource {
-  color: #536058;
-  font-size: 17px;
+  color: var(--sd-muted);
+  font-size: var(--sd-text-small);
 }
 .taskCard {
-  background: #f0f5ef;
+  background: var(--sd-blue-soft);
   border-color: #d8e4d7;
 }
 .taskList {
@@ -288,8 +288,8 @@
   height: 30px;
   border-radius: 50%;
   background: #fff;
-  color: #31594a;
-  font-size: 16px;
+  color: var(--sd-blue);
+  font-size: var(--sd-text-small);
   font-weight: 700;
 }
 .detailFacts {
@@ -307,7 +307,7 @@
   padding-bottom: 0;
 }
 .detailFacts dt {
-  color: #536058;
+  color: var(--sd-muted);
   text-align: left;
 }
 .detailFacts dd {
@@ -325,13 +325,13 @@
   margin: 12px 0;
 }
 .conditionList li::marker {
-  color: #31594a;
+  color: var(--sd-blue);
 }
 .card .qualificationNote {
   border-top: 1px solid #e0e6dd;
   padding-top: 16px;
-  font-size: 16px;
-  color: #536058;
+  font-size: var(--sd-text-small);
+  color: var(--sd-muted);
 }
 .detailActions {
   display: grid;
@@ -340,13 +340,13 @@
 .listButton {
   display: flex;
   width: 100%;
-  min-height: 56px;
+  min-height: var(--sd-target);
   justify-content: center;
   align-items: center;
-  border: 1px solid #809286;
+  border: 1px solid var(--sd-line);
   border-radius: 7px;
   background: #fff;
-  color: #31594a;
+  color: var(--sd-blue);
   font-weight: 700;
   text-decoration: none;
   padding: 14px 20px;
@@ -357,28 +357,28 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   background: #fff;
-  border-top: 1px solid #dce3d9;
+  border-top: 1px solid #d4d8de;
   padding: 10px max(12px, calc((100vw - 800px) / 2))
     calc(10px + env(safe-area-inset-bottom));
 }
 .bottomNav > a,
 .bottomNav > button {
-  min-height: 64px;
+  min-height: var(--sd-target-primary);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
   border-radius: 8px;
-  color: #536058;
+  color: var(--sd-muted);
   text-decoration: none;
-  font-size: 16px;
+  font-size: var(--sd-text-small);
   cursor: pointer;
 }
 .bottomNav [aria-current] {
-  color: #245846;
+  color: var(--sd-blue);
   font-weight: 800;
-  background: #edf4ef;
+  background: var(--sd-blue-soft);
 }
 .bottomNav svg {
   width: 25px;
@@ -396,16 +396,16 @@
   max-width: 380px;
   width: calc(100% - 40px);
   padding: 28px;
-  border: 1px solid #dce3d9;
+  border: 1px solid #d4d8de;
   border-radius: 16px;
   background: #fff;
-  color: #202b25;
+  color: var(--sd-ink);
 }
 .menuDialog::backdrop {
-  background: #13251c66;
+  background: #171a1f66;
 }
 .menuDialog h2 {
-  font-size: 23px;
+  font-size: var(--sd-text-title);
   font-weight: 700;
   line-height: 1.5;
 }
@@ -420,7 +420,7 @@
   justify-items: center;
   text-align: center;
   padding: 56px 20px;
-  border: 1px solid #dce3d9;
+  border: 1px solid #d4d8de;
   border-radius: 16px;
   background: #fff;
   margin-top: 32px;
@@ -428,21 +428,21 @@
 .emptyCatalog svg {
   width: 72px;
   height: 72px;
-  fill: #edf4ef;
-  stroke: #6d8776;
+  fill: var(--sd-blue-soft);
+  stroke: var(--sd-blue);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
   margin-bottom: 24px;
 }
 .emptyCatalog h2 {
-  font-size: 24px;
+  font-size: var(--sd-text-title);
   font-weight: 700;
   line-height: 1.5;
   margin-bottom: 16px;
 }
 .emptyCatalog p {
-  color: #536058;
+  color: var(--sd-muted);
 }
 
 .filterChoice {
@@ -455,14 +455,14 @@
   background: #fff;
   margin-top: 12px;
   cursor: pointer;
-  font-size: 20px;
+  font-size: var(--sd-text-body);
 }
 .filterChoice:has(input:checked) {
-  border-color: #31594a;
-  background: #eaf2ed;
-  color: #245846;
-  font-weight: 750;
-  box-shadow: inset 4px 0 #31594a;
+  border-color: var(--sd-blue);
+  background: var(--sd-blue-soft);
+  color: var(--sd-blue);
+  font-weight: 700;
+  box-shadow: inset 4px 0 var(--sd-blue);
 }
 .filters {
   margin-bottom: 24px;
@@ -481,27 +481,92 @@
 .filters legend {
   padding: 0;
   margin-bottom: 12px;
-  font-size: 19px;
+  font-size: var(--sd-text-body);
 }
 .filterChoice {
-  min-height: 64px;
+  min-height: var(--sd-target-primary);
   padding: 16px 18px;
-  border: 1px solid #aab8ac;
+  border: 1px solid var(--sd-line);
   border-radius: 8px;
   margin: 0 0 12px;
 }
 .filterChoice:has(input:checked) {
-  background: #31594a;
+  background: var(--sd-blue);
   color: #fff;
-  border-color: #31594a;
+  border-color: var(--sd-blue);
   box-shadow: none;
 }
 .filterChoice input {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-  accent-color: #31594a;
+  accent-color: var(--sd-blue);
 }
 .filterChoice:has(input:checked) input {
   accent-color: white;
+}
+
+/* Shared job controls inherit the senior v0.2 kit inside the senior shell. */
+.card,
+.empty,
+.emptyCatalog,
+.menuDialog {
+  border-radius: var(--sd-radius-card);
+}
+.detailButton,
+.interestButton,
+.listButton {
+  border-radius: var(--sd-radius-pill);
+  font-size: var(--sd-text-body);
+  border-width: 2px;
+}
+.detailButton {
+  min-height: var(--sd-target-primary);
+}
+.detailButton:hover {
+  background: var(--sd-blue-hover);
+}
+.filterChoice {
+  border: 2px solid var(--sd-line);
+  border-radius: var(--sd-radius-control);
+  gap: 1rem;
+  font-size: var(--sd-text-body);
+}
+.filterChoice:has(input:checked) {
+  background: var(--sd-blue);
+  border-color: var(--sd-blue);
+  color: #fff;
+}
+.filterChoice input {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.bottomNav {
+  gap: 0.5rem;
+  border-top: 1px solid var(--sd-line);
+  padding: 0.625rem max(0.75rem, calc((100vw - 30rem) / 2))
+    max(0.75rem, env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 16px #171a1f08;
+}
+.bottomNav > a {
+  min-width: 0;
+  min-height: var(--sd-target-primary);
+  padding: 0.75rem 0.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--sd-radius-pill);
+  font-size: var(--sd-text-small);
+  color: var(--sd-ink);
+  background: var(--sd-surface);
+}
+.bottomNav > a[aria-current="page"] {
+  color: var(--sd-blue);
+  border-color: var(--sd-blue);
+  background: var(--sd-blue-soft);
+  font-weight: 700;
+}
+@media (max-width: 350px) {
+  .bottomNav {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
 }

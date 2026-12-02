@@ -120,7 +120,7 @@ function JobsPage({ only }: { only: boolean }) {
           {!query.data.items.length && <p>표시할 일자리가 없어요.</p>}
           {query.data.items.map((job) => (
             <section key={job.id} className={s.card}>
-              <span className={s.badge}>{label(job.programType)}</span>
+              <span className={s.programBadge}>{label(job.programType)}</span>
               <h2>{job.title}</h2>
               <p>{job.description}</p>
               <p>
@@ -301,7 +301,7 @@ export function ApiHome() {
             />
           ) : data.homeState === "UNDER_REVIEW" ? (
             <section className={`${s.card} ${s.highlight}`}>
-              <span className={s.badge}>지원 완료</span>
+              <span className={s.homeStatus}>지원 완료</span>
               <h2>심사 중입니다</h2>
               <p>
                 담당 기관에서

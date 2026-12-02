@@ -188,6 +188,7 @@ test("STT blocks missing authentication, invalid question and oversized recordin
   for (const status of [403, 404, 415, 502, 504]) {
     const r = await uploadHarness({ status }).send(audioForm());
     assert.equal(r.error.status, status);
+    if (status === 404) assert.equal(r.error.message.includes("배포"), false);
     assert.equal(JSON.stringify(r).includes("private"), false);
   }
 });
