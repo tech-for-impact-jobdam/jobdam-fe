@@ -6,11 +6,13 @@ export function PublicConsentDialog({
   onDecision,
   error,
   busy = false,
+  progress,
 }: {
   dialog: RefObject<HTMLDialogElement | null>;
   onDecision: (shared: boolean) => void;
   error?: string;
   busy?: boolean;
+  progress?: { done: number; total: number } | null;
 }) {
   return (
     <dialog
@@ -44,6 +46,16 @@ export function PublicConsentDialog({
         <br />
         공개 여부는 내 정보에서 바꿀 수 있어요.
       </p>
+      {busy && (
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p>작성한 내용을 저장하고 있어요. 잠시 기다려 주세요.</p>
+          {progress && (
+            <p>
+              {progress.total}개 중 {progress.done}개 저장 완료
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <p className={s.error} role="alert">
           {error}

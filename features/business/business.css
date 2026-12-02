@@ -53,3 +53,14 @@
     padding: 24px;
   }
 }
+
+/* Let the business header reflow instead of clipping navigation when zoomed. */
+.business-workspace .public .app-head {
+  flex-wrap: wrap;
+}
+.business-workspace .public .app-head nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}

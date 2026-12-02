@@ -52,7 +52,7 @@ export function Pager({
       {count !== undefined && (
         <span role="status">
           {total !== undefined
-            ? `${total}${unit} 중 ${count ? (page - 1) * 10 + 1 : 0}–${count ? (page - 1) * 10 + count : 0}${unit}`
+            ? `${total}${unit} 중 ${count ? (page - 1) * 10 + 1 : 0}-${count ? (page - 1) * 10 + count : 0}${unit}`
             : `이번 페이지 ${count}${unit}`}
         </span>
       )}

@@ -58,6 +58,55 @@ export function matchingPeopleSummary(
     { feasible: 0, review: 0, infeasible: 0 },
   );
 }
+export function matchingCandidateGroups(
+  rows: MatchingData["matchingCandidates"]["items"],
+  seniorIds: string[] = [],
+) {
+  const groups = {
+    feasible: [] as Array<{
+      seniorId: string;
+      candidates: typeof rows;
+      reasons: string[];
+    }>,
+    infeasible: [] as Array<{
+      seniorId: string;
+      candidates: typeof rows;
+      reasons: string[];
+    }>,
+  };
+  for (const seniorId of new Set([
+    ...seniorIds,
+    ...rows.map((row) => row.seniorId),
+  ])) {
+    const candidates = rows.filter((row) => row.seniorId === seniorId);
+    const feasible = candidates.filter(
+      (row) => !row.isExcluded && row.feasibility === "FEASIBLE",
+    );
+    const reasons = [
+      ...new Set(
+        candidates.flatMap((row) => [
+          ...(row.detail?.unmet || []),
+          ...(row.detail?.toCheck || []),
+          ...(row.detail?.reasons || []),
+          ...(row.isExcluded
+            ? [
+                matchingReasonLabels[
+                  row.exclusionReason as keyof typeof matchingReasonLabels
+                ] || "조합 제외",
+              ]
+            : []),
+          ...(row.feasibility === "REVIEW" ? ["검토 필요"] : []),
+        ]),
+      ),
+    ];
+    groups[feasible.length ? "feasible" : "infeasible"].push({
+      seniorId,
+      candidates: feasible.length ? feasible : candidates,
+      reasons,
+    });
+  }
+  return groups;
+}
 export function canReviewMatching(
   rows: MatchingData["matchingResults"]["items"],
 ) {

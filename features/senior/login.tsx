@@ -15,6 +15,7 @@ import {
   type Challenge,
 } from "../auth/contracts";
 import { DemoLogin } from "./demo-login";
+import { formatOtpTime } from "./otp";
 import { emptyData, useSenior } from "./store";
 import { PrivacyConsent, ServiceTerms } from "./policies";
 import s from "./senior.module.css";
@@ -341,12 +342,22 @@ function ApiLogin() {
                   <input
                     inputMode="numeric"
                     autoComplete="one-time-code"
+                    aria-describedby="senior-otp-expiry"
                     maxLength={6}
                     disabled={pending}
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                   />
                 </label>
+                <p
+                  id="senior-otp-expiry"
+                  className={s.timer}
+                  role={remaining.valid > 0 ? "timer" : "alert"}
+                >
+                  {remaining.valid > 0
+                    ? `유효시간 ${formatOtpTime(remaining.valid)}`
+                    : "인증 시간이 지났어요. 인증번호를 다시 받아주세요."}
+                </p>
                 <button
                   className={s.button}
                   disabled={pending || remaining.valid === 0}
