@@ -88,11 +88,9 @@ export function SeniorShell({
       <header className={s.header}>
         <Link href="/senior">JOB담</Link>
         <span>
-          {signedIn
+          {protectedPage && signedIn
             ? `${(auth.mode === "api" ? displayName : store.data.answers.name) || "회원"}님`
-            : path === "/senior"
-              ? "방문 준비"
-              : "나의 JOB담"}
+            : "나의 JOB담"}
         </span>
       </header>
       <main ref={content} className={s.contentViewport}>
