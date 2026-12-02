@@ -595,6 +595,39 @@ test("multi-choice questions show one required legend, named options and preserv
   }
 });
 
+test("saved required answers lead to experience only when competency is the sole missing field", () => {
+  const { needsExperienceOnly } = load(
+    "../features/service-api/profile-completion.ts",
+  );
+  const value = {
+    isComplete: false,
+    percent: 94,
+    missingBasicInfo: [],
+    missingFields: ["COMPETENCY"],
+  };
+  assert.equal(needsExperienceOnly(value), true);
+  assert.equal(needsExperienceOnly({ ...value, percent: 90 }), true);
+  assert.equal(
+    needsExperienceOnly({ ...value, missingBasicInfo: ["address"] }),
+    false,
+  );
+  assert.equal(
+    needsExperienceOnly({
+      ...value,
+      missingFields: ["COMPETENCY", "WORK_REGION"],
+    }),
+    false,
+  );
+  assert.equal(
+    needsExperienceOnly({ ...value, missingFields: ["WORK_REGION"] }),
+    false,
+  );
+  assert.equal(
+    needsExperienceOnly({ ...value, isComplete: true, missingFields: [] }),
+    false,
+  );
+});
+
 test("completion fallback matches BE counting rules and prefers the server percentage", () => {
   const { completionPercent } = load(
     "../features/service-api/profile-completion.ts",
@@ -1393,6 +1426,9 @@ for (const completed of [false, true])
               return { jsx: element, jsxs: element };
             if (name === "react")
               return {
+                useEffect() {
+                  cursor++;
+                },
                 useLayoutEffect(callback, deps) {
                   const index = cursor++;
                   const before = states[index];
@@ -1447,6 +1483,8 @@ for (const completed of [false, true])
                     : {};
                 },
               };
+            if (name === "./profile-completion")
+              return load("../features/service-api/profile-completion.ts");
             if (name === "./profile-model") return model;
             if (name === "./profile-metadata.json") return metadata;
             if (name === "./voice-recorder")
