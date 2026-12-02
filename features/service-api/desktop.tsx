@@ -20,6 +20,7 @@ import {
   pay,
 } from "./client";
 import { useCursor, Pager, ConsentEvents } from "./senior";
+import { useCompleteList } from "./complete-list";
 import type { ServiceData, ServiceInputs } from "./contracts";
 
 export function ApiDesktop() {
@@ -98,24 +99,26 @@ function DesktopShell({ path, business }: { path: string; business: boolean }) {
           </header>
         ) : (
           <aside className="sidebar">
-            <Link className="brand" href="/org">
-              JOB담
-            </Link>
-            <OrgIdentity />
-            <nav aria-label="기관 업무 메뉴">
-              {links.map(([url, text]) => (
-                <Fragment key={url}>
-                  {url === "/org/settings" && <hr />}
-                  <Link
-                    key={url}
-                    href={url}
-                    className={"button " + (path === url ? "current" : "")}
-                  >
-                    {text}
-                  </Link>
-                </Fragment>
-              ))}
-            </nav>
+            <div className="sidebar-content">
+              <Link className="brand" href="/org">
+                JOB담
+              </Link>
+              <OrgIdentity />
+              <nav aria-label="기관 업무 메뉴">
+                {links.map(([url, text]) => (
+                  <Fragment key={url}>
+                    {url === "/org/settings" && <hr />}
+                    <Link
+                      key={url}
+                      href={url}
+                      className={"button " + (path === url ? "current" : "")}
+                    >
+                      {text}
+                    </Link>
+                  </Fragment>
+                ))}
+              </nav>
+            </div>
           </aside>
         )}
         {business ? (
@@ -855,7 +858,9 @@ function Select({
           <option key={v} value={v}>
             {v === "REJECTED" && name === "applicationStatus"
               ? "탈락"
-              : label(v)}
+              : v === "CLOSED" && name === "status"
+                ? "모집 종료"
+                : label(v)}
           </option>
         ))}
       </select>
@@ -867,10 +872,7 @@ function SeniorsPage({
 }: {
   filter: ServiceInputs["orgSeniors"]["query"];
 }) {
-  const c = useCursor(),
-    q = useService("orgSeniors", {
-      query: { ...filter, ...(c.cursor ? { cursor: c.cursor } : {}) },
-    });
+  const q = useCompleteList("orgSeniors", filter);
   return (
     <>
       <LoadState {...q} retry={q.refresh} />
@@ -921,9 +923,10 @@ function SeniorsPage({
           </Table>
           {!q.data.items.length && <p>검색 결과가 없습니다.</p>}
           <Pager
-            {...c}
+            {...q}
             nextCursor={q.data.nextCursor}
             count={q.data.items.length}
+            total={q.data.total}
           />
         </>
       )}
@@ -1312,6 +1315,16 @@ function InquiryDetail({
               <span>{value}</span>
             </div>
           ))}
+          {d.seniorProfileId && (
+            <div className="actions">
+              <Link
+                className="button"
+                href={"/org/talents/" + d.seniorProfileId}
+              >
+                관심 인재의 기관 프로필
+              </Link>
+            </div>
+          )}
           <label className="field">
             연락·상담 메모
             <textarea
@@ -1437,10 +1450,7 @@ function OrgJobsPage({
 }: {
   filter: ServiceInputs["orgJobs"]["query"];
 }) {
-  const c = useCursor(),
-    q = useService("orgJobs", {
-      query: { ...filter, ...(c.cursor ? { cursor: c.cursor } : {}) },
-    });
+  const q = useCompleteList("orgJobs", filter);
   return (
     <>
       <LoadState {...q} retry={q.refresh} />
@@ -1478,7 +1488,13 @@ function OrgJobsPage({
             ))}
           </Table>
           {!q.data.items.length && <p>일자리가 없습니다.</p>}
-          <Pager {...c} nextCursor={q.data.nextCursor} />
+          <Pager
+            {...q}
+            nextCursor={q.data.nextCursor}
+            count={q.data.items.length}
+            total={q.data.total}
+            unit="건"
+          />
         </>
       )}
     </>
@@ -1650,6 +1666,16 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
   return (
     <>
       <h2>{existing ? "일자리 수정" : "새 일자리 등록"}</h2>
+      <div className="actions">
+        <button
+          type="button"
+          className="button quiet"
+          disabled={m.pending || !draftKey}
+          onClick={restoreDraft}
+        >
+          임시저장 불러오기
+        </button>
+      </div>
       <form
         ref={form}
         onSubmit={(e) => {
@@ -1763,17 +1789,31 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
             empty="선택해 주세요"
           />
           <Select
+            name="status"
+            title="모집 상태"
+            values={["OPEN", "CLOSED"]}
+            value={existing?.status === "CLOSED" ? "CLOSED" : "OPEN"}
+          />
+          <div>
+            <Input
+              name="address"
+              title="근무지·상세 주소"
+              value={existing?.address || ""}
+              maxLength={200}
+            />
+            <Input
+              name="addressDetail"
+              title="상세 주소"
+              value={existing?.addressDetail || ""}
+              maxLength={100}
+            />
+          </div>
+          <Select
             name="programType"
             title="사업 유형 (필수)"
             values={["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]}
             value={existing?.programType}
             empty="선택해 주세요"
-          />
-          <Select
-            name="status"
-            title="모집 상태"
-            values={["OPEN", "CLOSED"]}
-            value={existing?.status === "CLOSED" ? "CLOSED" : "OPEN"}
           />
           <label className="field">
             근무지역 (필수)
@@ -1790,6 +1830,30 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
               ))}
             </select>
           </label>
+          <Select
+            name="timeSlot"
+            title="근무 시간대"
+            values={["MORNING", "AFTERNOON", "EVENING"]}
+            value={existing?.timeSlot || ""}
+            empty="선택해 주세요"
+          />
+          <fieldset className="job-time-range">
+            <legend>상세 시간</legend>
+            <div>
+              <Input
+                name="workStartTime"
+                title="시작 시간"
+                type="time"
+                value={existing?.workStartTime?.slice(0, 5)}
+              />
+              <Input
+                name="workEndTime"
+                title="종료 시간"
+                type="time"
+                value={existing?.workEndTime?.slice(0, 5)}
+              />
+            </div>
+          </fieldset>
           <Input
             name="capacity"
             title="총 정원 (필수)"
@@ -1804,37 +1868,6 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
             type="number"
             value={existing?.occupiedCount ?? 0}
             min={0}
-          />
-          <Input
-            name="address"
-            title="근무지 주소"
-            value={existing?.address || ""}
-            maxLength={200}
-          />
-          <Input
-            name="addressDetail"
-            title="상세 주소"
-            value={existing?.addressDetail || ""}
-            maxLength={100}
-          />
-          <Select
-            name="timeSlot"
-            title="시간대"
-            values={["MORNING", "AFTERNOON", "EVENING"]}
-            value={existing?.timeSlot || ""}
-            empty="선택해 주세요"
-          />
-          <Input
-            name="workStartTime"
-            title="시작 시간"
-            type="time"
-            value={existing?.workStartTime?.slice(0, 5)}
-          />
-          <Input
-            name="workEndTime"
-            title="종료 시간"
-            type="time"
-            value={existing?.workEndTime?.slice(0, 5)}
           />
         </div>
         <fieldset className="choice-field">
@@ -1862,52 +1895,66 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
             defaultValue={existing?.description || ""}
           />
         </label>
+        <section className="box">
+          <h3>직무 필수조건</h3>
+          <p className="muted">
+            조건별 선택 항목을 확인할 수 없어 안내 내용으로 입력합니다. 기존에
+            등록한 조건은 유지됩니다.
+          </p>
+          <label className="field">
+            자격·근무조건 안내
+            <textarea
+              name="qualificationNote"
+              defaultValue={existing?.qualificationNote || ""}
+              maxLength={500}
+            />
+          </label>
+        </section>
         <label className="field">
-          자격·근무조건 안내
-          <textarea
-            name="qualificationNote"
-            defaultValue={existing?.qualificationNote || ""}
-            maxLength={500}
-          />
-        </label>
-        <p className="muted">
-          수행조건별 질문 선택은 준비 중입니다. 수정 시 기존 필수조건은
-          유지됩니다.
-        </p>
-        <Select
-          name="payType"
-          title="보수 기준"
-          values={["MONTHLY", "HOURLY"]}
-          value={existing?.payType || "MONTHLY"}
-        />
-        <Input
-          name="payAmount"
-          title="보수 금액"
-          type="number"
-          value={existing?.payAmount ?? ""}
-          min={0}
-        />
-        <Input
-          name="payNote"
-          title="활동비·보수 안내"
-          value={existing?.payNote || ""}
-          maxLength={100}
-        />
-        <label className="field">
-          지원·업무 조정 안내
+          제공 가능한 지원·업무 조정
           <textarea
             name="supportNote"
             defaultValue={existing?.supportNote || ""}
             maxLength={500}
           />
         </label>
+        <Input
+          name="payNote"
+          title="활동비·보수 안내"
+          value={existing?.payNote || ""}
+          maxLength={100}
+        />
+        <details className="job-pay-details">
+          <summary>보수 기준·금액</summary>
+          <div className="fields">
+            <Select
+              name="payType"
+              title="보수 기준"
+              values={["MONTHLY", "HOURLY"]}
+              value={existing?.payType || "MONTHLY"}
+            />
+            <Input
+              name="payAmount"
+              title="보수 금액"
+              type="number"
+              value={existing?.payAmount ?? ""}
+              min={0}
+            />
+          </div>
+        </details>
         {!options.size && (
           <p role="status">
             근무지역 선택 목록을 준비하고 있습니다. 목록이 준비되면 등록할 수
             있습니다.
           </p>
         )}
-        <div className="actions">
+        <div className="actions job-editor-actions">
+          <button
+            className="button primary"
+            disabled={m.pending || !options.size || uncertain}
+          >
+            일자리 저장
+          </button>
           <button
             type="button"
             className="button"
@@ -1916,25 +1963,11 @@ function JobForm({ existing }: { existing?: ServiceData["orgJob"] }) {
           >
             임시저장
           </button>
-          <button
-            type="button"
-            className="button"
-            disabled={m.pending || !draftKey}
-            onClick={restoreDraft}
-          >
-            임시저장 불러오기
-          </button>
+          <Link className="button quiet" href="/org/jobs">
+            목록
+          </Link>
         </div>
-        <button
-          className="button primary"
-          disabled={m.pending || !options.size || uncertain}
-        >
-          일자리 저장
-        </button>
         <Message text={m.message} />
-        <Link className="button quiet" href="/org/jobs">
-          목록으로
-        </Link>
       </form>
     </>
   );

@@ -1,13 +1,13 @@
 "use client";
-import Link from "next/link";
 import { VoiceRecorder } from "./voice-recorder";
-import { InterviewCandidates, storyText } from "./profile-ai";
+import Link from "next/link";
+import { storyText } from "./profile-ai";
 import {
   ProfileQuestionFields,
   questionTitle,
 } from "./profile-question-fields";
 import { PublicConsentDialog } from "../senior/public-consent-dialog";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useService,
@@ -144,10 +144,26 @@ function InterviewForm({
         })),
     ),
   ]);
+  const [completed, setCompleted] = useState(false);
+  const [exitTo, setExitTo] = useState("/senior/home");
+  const [saveProgress, setSaveProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const questionHeading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const heading = questionHeading.current;
+    // All questions share one route; reset the actual nested scroll viewport.
+    heading
+      ?.closest("main")
+      ?.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    heading?.focus({ preventScroll: true });
+  }, [index, completed]);
   const step = steps[index];
-  const visible = (step: Step, values: typeof levels) =>
-    step.kind !== "question" ||
-    step.question.items.some((i) => dependentVisible(i.code, values));
+  const visible = (step: Step | undefined, values: typeof levels) =>
+    !!step &&
+    (step.kind !== "question" ||
+      step.question.items.some((i) => dependentVisible(i.code, values)));
   const lastStep = !steps
     .slice(index + 1)
     .some((next) => visible(next, levels));
@@ -264,23 +280,36 @@ function InterviewForm({
     }
   }
   async function stageStep() {
+    // The completion screen has no question to stage.
+    if (!step) return;
     await saveStep(false);
     drafts.current.set(index, () => saveStep(true));
   }
   async function saveDrafts() {
-    for (const [key, save] of drafts.current) {
-      if (!visible(steps[key], levels)) {
-        drafts.current.delete(key);
-        continue;
-      }
-      await save();
+    const pending = [...drafts.current].filter(([key]) => {
+      if (visible(steps[key], levels)) return true;
       drafts.current.delete(key);
+      return false;
+    });
+    setSaveProgress({ done: 0, total: pending.length });
+    questionHeading.current
+      ?.closest("main")
+      ?.scrollTo({ top: 0, behavior: "instant" });
+    try {
+      for (const [position, [key, save]] of pending.entries()) {
+        await save();
+        drafts.current.delete(key);
+        setSaveProgress({ done: position + 1, total: pending.length });
+      }
+    } finally {
+      setSaveProgress(null);
     }
   }
+
   function leave() {
     drafts.current.clear();
     exit.current?.close();
-    router.push("/senior/home");
+    router.push(exitTo);
     router.refresh();
   }
   function saveAndLeave() {
@@ -324,24 +353,49 @@ function InterviewForm({
         body: { publicProfile: shared },
       });
       publicDialog.current?.close();
-      router.push("/senior/profile");
-      router.refresh();
+      setCompleted(true);
     });
   }
-  const title = !step
-    ? "입력한 정보를 저장했어요"
-    : step.kind === "basic"
-      ? basicLabels[step.code]
-      : step.kind === "story"
-        ? stories[step.code]
-        : step.kind === "region"
-          ? "일하고 싶은 지역"
-          : questionTitle(step.question, step.name);
+  const title = completed
+    ? "인터뷰 답변을 모두 저장했어요."
+    : !step
+      ? "작성한 답변을 저장해 주세요."
+      : step.kind === "basic"
+        ? basicLabels[step.code]
+        : step.kind === "story"
+          ? stories[step.code]
+          : step.kind === "region"
+            ? "일하고 싶은 지역"
+            : questionTitle(step.question, step.name);
   return (
     <>
-      <h1 className={s.interviewTitle} tabIndex={-1} id="interview-title">
+      <h1
+        ref={questionHeading}
+        className={s.interviewTitle}
+        tabIndex={-1}
+        id="interview-title"
+      >
         {step && step.kind !== "story" ? "내 정보 채우기" : title}
       </h1>
+      {saveProgress && (
+        <section
+          className={s.highlight}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <p>작성한 내용을 저장하고 있어요.</p>
+          <p>
+            {saveProgress.total}개 중 {saveProgress.done}개 저장 완료
+          </p>
+          <progress
+            aria-label="답변 저장 진행"
+            value={saveProgress.done}
+            max={Math.max(1, saveProgress.total)}
+          />
+          <p>답변이 많으면 시간이 걸릴 수 있어요. 잠시 기다려 주세요.</p>
+        </section>
+      )}
       {step && (
         <>
           <div className={s.progress}>
@@ -592,8 +646,6 @@ function InterviewForm({
                 if (lastStep)
                   m.run(async () => {
                     await stageStep();
-                    await saveDrafts();
-                    setFinalSaved(true);
                     setIndex(steps.length);
                     setText("");
                   });
@@ -604,7 +656,7 @@ function InterviewForm({
                   });
               }}
             >
-              {lastStep ? "저장" : "다음"}
+              다음
             </button>
           </div>
           <button
@@ -612,6 +664,7 @@ function InterviewForm({
             disabled={m.pending || voiceBusy}
             onClick={() => {
               m.setMessage("");
+              setExitTo("/senior/home");
               if (!exit.current?.open) exit.current?.showModal();
             }}
           >
@@ -619,26 +672,48 @@ function InterviewForm({
           </button>
         </>
       )}
-      {!step && (
+      {!step && !completed && (
         <>
-          <p>현재까지 입력한 내용은 서버에 저장됐어요.</p>
-          <InterviewCandidates />
-          {!p.completeness.isComplete && (
-            <p>
-              남은 필수정보는 내 정보에서 확인할 수 있어요. 경력·경험도 확인해
-              주세요.
-            </p>
-          )}
-          <Link href="/senior/experience" className={s.secondary}>
-            경력·경험 입력하기
-          </Link>
+          <p>작성한 답변을 저장하면 프로필에 반영돼요.</p>
           <button
             className={s.button}
             disabled={m.pending || voiceBusy || uncertain}
             onClick={() => publicDialog.current?.showModal()}
           >
-            저장
+            {m.pending ? "저장 중…" : "작성한 답변 저장하기"}
           </button>
+          <button
+            className={s.secondary}
+            disabled={m.pending}
+            onClick={() => {
+              m.setMessage("");
+              setExitTo("/senior/experience");
+              exit.current?.showModal();
+            }}
+          >
+            경력·경험 입력하기
+          </button>
+          <button
+            className={s.textButton}
+            disabled={m.pending}
+            onClick={() => {
+              setExitTo("/senior/home");
+              exit.current?.showModal();
+            }}
+          >
+            나가기
+          </button>
+        </>
+      )}
+      {completed && (
+        <>
+          <p>저장한 내용은 내 정보에서 확인하고 수정할 수 있어요.</p>
+          <Link href="/senior/experience" className={s.secondary}>
+            경력·경험 입력하기
+          </Link>
+          <Link href="/senior/profile" className={s.button}>
+            내 정보 확인하기
+          </Link>
         </>
       )}
       {m.message && (
@@ -717,6 +792,11 @@ function InterviewForm({
             저장
           </button>
         </div>
+        {saveProgress && (
+          <p role="status" aria-live="polite">
+            저장 중… {saveProgress.total}개 중 {saveProgress.done}개 저장 완료
+          </p>
+        )}
         {m.message && (
           <p role="alert" className={s.error}>
             {m.message}
@@ -728,6 +808,7 @@ function InterviewForm({
         onDecision={finish}
         error={m.message}
         busy={m.pending}
+        progress={saveProgress}
       />
     </>
   );

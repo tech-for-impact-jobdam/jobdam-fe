@@ -7,6 +7,7 @@ import {
   matchingDeadline,
   matchingExclusion,
   matchingPeopleSummary,
+  matchingCandidateGroups,
   canReviewMatching,
   matchingRunInput,
 } from "../features/service-api/matching-model.ts";
@@ -534,6 +535,7 @@ test("matching screen completes selection → check → optimize → confirm →
           matchingDeadline,
           matchingExclusion,
           matchingPeopleSummary,
+          matchingCandidateGroups,
           canReviewMatching,
           matchingRunInput,
           matchingReasonLabels: { COMMUTE: "통근" },
@@ -583,7 +585,7 @@ test("matching screen completes selection → check → optimize → confirm →
   }
   const text = (node) =>
     expand(node.props?.children)
-      .filter((v) => typeof v === "string")
+      .filter((v) => typeof v === "string" || typeof v === "number")
       .join("");
   const render = () => expand(element(exported.ApiMatching, {}));
   let tree = render();
@@ -605,6 +607,40 @@ test("matching screen completes selection → check → optimize → confirm →
     await button.props.onClick();
     await settle();
   }
+  for (const type of ["TYPE_2", "TYPE_3"]) {
+    await click(type);
+    assert.ok(
+      tree.some((node) => node?.type === "h3" && text(node) === "대상 시니어"),
+    );
+    assert.ok(
+      tree.some(
+        (node) =>
+          node?.type === "h3" && text(node) === "잔여 정원이 있는 일자리",
+      ),
+    );
+    assert.equal(
+      tree.filter((node) => node?.type === "strong" && text(node) === "0명")
+        .length,
+      2,
+    );
+    assert.equal(
+      tree.filter(
+        (node) => node?.type === "input" && node.props.type === "checkbox",
+      ).length,
+      0,
+    );
+    assert.equal(
+      tree.find(
+        (node) => node?.type === "button" && text(node) === "필수조건 검사",
+      ).props.disabled,
+      true,
+    );
+    assert.equal(
+      calls.filter((row) => row.operation === "createMatchingRun").length,
+      0,
+    );
+  }
+  await click("TYPE_1");
   await click("전체선택", 0);
   await click("전체선택", 1);
   await click("필수조건 검사");
@@ -612,6 +648,42 @@ test("matching screen completes selection → check → optimize → confirm →
     calls.find((row) => row.operation === "createMatchingRun").input.body
       .operation,
     "CHECK",
+  );
+  assert.ok(
+    tree.some(
+      (node) => node?.type === "h3" && text(node) === "배치 가능 인원 명단",
+    ),
+  );
+  assert.ok(
+    tree.some(
+      (node) => node?.type === "h3" && text(node) === "배치 불가 인원 명단",
+    ),
+  );
+  assert.equal(
+    tree.some(
+      (node) => node?.type === "button" && text(node) === "대상 선택으로",
+    ),
+    false,
+  );
+  const calculate = tree.find(
+    (node) => node?.type === "button" && text(node) === "전체 최적 가배정 계산",
+  );
+  assert.ok(
+    tree.some(
+      (node) =>
+        node?.props?.className === "actions" &&
+        (node.props.children || []).includes?.(calculate) &&
+        expand(node).some(
+          (child) =>
+            child?.type === "button" && text(child) === "대상 다시 선택",
+        ),
+    ),
+  );
+  await click("일자리 보기");
+  assert.ok(
+    tree.some(
+      (node) => node?.type === "button" && text(node) === "필수조건 상세",
+    ),
   );
   await click("전체 최적 가배정 계산");
   assert.equal(
@@ -625,22 +697,127 @@ test("matching screen completes selection → check → optimize → confirm →
     ).props.disabled,
     true,
   );
-  await click("확인");
+  assert.ok(
+    tree.some((node) => node?.props?.className === "match-distribution"),
+  );
+  assert.ok(
+    tree.some(
+      (node) => node?.type === "h3" && text(node) === "미배정·제외 현황",
+    ),
+  );
+  assert.ok(
+    tree.some(
+      (node) => node?.type === "h3" && text(node) === "가배정 결과 명단",
+    ),
+  );
   await click("확인 완료");
+  const writes = calls.filter((row) =>
+    ["confirmMatchingResult", "reviewMatchingRun"].includes(row.operation),
+  );
+  assert.deepEqual(
+    writes.map((row) => row.operation),
+    ["confirmMatchingResult", "reviewMatchingRun"],
+  );
   await click("전체 배치안 승인");
+  assert.ok(
+    tree.some(
+      (node) =>
+        node?.type === "h3" && text(node) === "배치안 승인 완료 · 일괄 제안",
+    ),
+  );
   const deadlineInput = tree.find(
     (node) => node?.type === "input" && node.props.type === "datetime-local",
   );
   assert.ok(deadlineInput);
+  let pickerOpened = false;
+  deadlineInput.props.onClick({
+    currentTarget: {
+      showPicker() {
+        pickerOpened = true;
+      },
+    },
+  });
+  assert.equal(pickerOpened, true);
+  assert.doesNotThrow(() => deadlineInput.props.onClick({ currentTarget: {} }));
+  assert.doesNotThrow(() =>
+    deadlineInput.props.onClick({
+      currentTarget: {
+        showPicker() {
+          throw Error("Unsupported picker");
+        },
+      },
+    }),
+  );
+  assert.equal(
+    tree.some(
+      (node) =>
+        node?.type === "summary" && text(node) === "이전 매칭 실행 확인",
+    ),
+    false,
+  );
   deadlineInput.props.onChange({ target: { value: "2099-12-05T18:00" } });
   await settle();
-  await click("일괄 제안 보내기");
+  await click("1명에게 일괄 제안 보내기");
   assert.equal(
     calls.find((row) => row.operation === "sendMatchingOffers").input.body
       .responseDeadline,
     deadline,
   );
-  assert.ok(
-    tree.some((node) => node?.type === "h3" && text(node) === "제안 응답 현황"),
+  assert.ok(tree.some((node) => node?.props?.id === "match-responses"));
+});
+
+test("feasibility rosters group people once, keep review reasons, and include people without a candidate", () => {
+  const sample = fixtures["/candidates"].items[0];
+  const groups = matchingCandidateGroups(
+    [
+      {
+        ...sample,
+        candidateId: "1",
+        seniorId: "10",
+        jobId: "20",
+        feasibility: "FEASIBLE",
+        isExcluded: false,
+      },
+      {
+        ...sample,
+        candidateId: "2",
+        seniorId: "10",
+        jobId: "21",
+        feasibility: "INFEASIBLE",
+        isExcluded: false,
+      },
+      {
+        ...sample,
+        candidateId: "3",
+        seniorId: "11",
+        jobId: "20",
+        feasibility: "REVIEW",
+        isExcluded: false,
+        detail: { toCheck: ["조건 확인"] },
+      },
+      {
+        ...sample,
+        candidateId: "4",
+        seniorId: "12",
+        jobId: "20",
+        feasibility: "FEASIBLE",
+        isExcluded: true,
+        exclusionReason: "COMMUTE",
+      },
+    ],
+    ["10", "11", "12", "13"],
   );
+  assert.deepEqual(
+    groups.feasible.map((row) => row.seniorId),
+    ["10"],
+  );
+  assert.equal(groups.feasible[0].candidates.length, 1);
+  assert.deepEqual(
+    groups.infeasible.map((row) => row.seniorId),
+    ["11", "12", "13"],
+  );
+  assert.ok(groups.infeasible[0].reasons.includes("검토 필요"));
+  assert.ok(groups.infeasible[0].reasons.includes("조건 확인"));
+  assert.ok(groups.infeasible[1].reasons.includes("통근"));
+  assert.equal(groups.infeasible[2].candidates.length, 0);
 });

@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { InterviewCandidates } from "./profile-ai";
 import { ProfileEvidence, EvidencePhoto } from "./profile-evidence";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -54,7 +53,6 @@ export function ApiExperience() {
         ))}
       </div>
       <LoadState {...query} retry={query.refresh} />
-      {tab === 0 && <InterviewCandidates refresh={query.refresh} />}
       {tab === 2 ? (
         <>
           <ProfileEvidence refresh={query.refresh} />

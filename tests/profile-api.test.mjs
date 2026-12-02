@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { collectCursorPages } from "../features/service-api/cursor-pages.ts";
 import { schedule } from "../features/service-api/job-format.ts";
 import { toggleOption } from "../features/senior/questions.ts";
 const metadata = JSON.parse(
@@ -1317,201 +1318,296 @@ test("AI review never saves extracted suggestions until the user selects and con
   );
 });
 
-for (const exitChoice of ["아니오", "저장"])
-  test(`interview navigation stays local and exit ${exitChoice} controls persistence`, async () => {
-    const exports = {},
-      states = [],
-      calls = [];
-    let cursor = 0;
-    const profile = {
-      basicInfo: { name: "테스트" },
-      answers: [],
-      workRegion: { regionAny: true, regionIds: [] },
-      completeness: {
-        isComplete: false,
-        missingBasicInfo: [],
-        missingFields: [],
-      },
-      consents: { aiProcessing: { agreed: true } },
-    };
-    const data = {
-      seniorProfile: profile,
-      profileQuestions: { fields: [] },
-      profileRegions: { regions: [] },
-      interviewState: {
-        aiConsent: true,
-        speakingQuestions: [
-          { questionCode: "ROLE", answered: false },
-          { questionCode: "STORY", answered: false },
-        ],
-      },
-    };
-    const element = (type, props) => ({ type, props });
-    vm.runInNewContext(
-      ts.transpileModule(
-        readFileSync(
-          new URL(
-            "../features/service-api/profile-interview.tsx",
-            import.meta.url,
+for (const completed of [false, true])
+  for (const exitChoice of completed
+    ? ["아니오", "저장", "공개 동의", "비공개 저장"]
+    : ["아니오", "저장"])
+    test(`interview navigation stays local and exit ${exitChoice} controls persistence (completed=${completed})`, async () => {
+      const exports = {},
+        states = [],
+        calls = [];
+      let cursor = 0,
+        scrollTop = 0;
+      const effects = [],
+        focused = [];
+      const viewport = {
+        scrollTo({ top }) {
+          scrollTop = top;
+        },
+      };
+      const heading = {
+        closest(selector) {
+          assert.equal(selector, "main");
+          return viewport;
+        },
+        focus(options) {
+          focused.push(options);
+        },
+      };
+      const profile = {
+        basicInfo: { name: "테스트" },
+        answers: [],
+        workRegion: { regionAny: true, regionIds: [] },
+        completeness: {
+          isComplete: false,
+          missingBasicInfo: [],
+          missingFields: [],
+        },
+        consents: { aiProcessing: { agreed: true } },
+      };
+      const data = {
+        seniorProfile: profile,
+        profileQuestions: { fields: [] },
+        profileRegions: { regions: [] },
+        interviewState: {
+          aiConsent: true,
+          speakingQuestions: [
+            { questionCode: "ROLE", answered: false },
+            { questionCode: "STORY", answered: false },
+          ],
+        },
+      };
+      const element = (type, props) => ({ type, props });
+      vm.runInNewContext(
+        ts.transpileModule(
+          readFileSync(
+            new URL(
+              "../features/service-api/profile-interview.tsx",
+              import.meta.url,
+            ),
+            "utf8",
           ),
-          "utf8",
-        ),
+          {
+            compilerOptions: {
+              module: ts.ModuleKind.CommonJS,
+              target: ts.ScriptTarget.ES2020,
+              jsx: ts.JsxEmit.ReactJSX,
+              esModuleInterop: true,
+            },
+          },
+        ).outputText,
         {
-          compilerOptions: {
-            module: ts.ModuleKind.CommonJS,
-            target: ts.ScriptTarget.ES2020,
-            jsx: ts.JsxEmit.ReactJSX,
-            esModuleInterop: true,
+          exports,
+          require(name) {
+            if (name === "react/jsx-runtime")
+              return { jsx: element, jsxs: element };
+            if (name === "react")
+              return {
+                useLayoutEffect(callback, deps) {
+                  const index = cursor++;
+                  const before = states[index];
+                  if (!before || deps.some((value, n) => value !== before[n]))
+                    effects.push(callback);
+                  states[index] = deps;
+                },
+                useRef(initial) {
+                  const index = cursor++;
+                  if (!(index in states)) states[index] = { current: initial };
+                  return states[index];
+                },
+                useState(initial) {
+                  const index = cursor++;
+                  if (!(index in states))
+                    states[index] =
+                      typeof initial === "function" ? initial() : initial;
+                  return [
+                    states[index],
+                    (v) => {
+                      states[index] =
+                        typeof v === "function" ? v(states[index]) : v;
+                    },
+                  ];
+                },
+              };
+            if (name === "next/navigation")
+              return {
+                useRouter: () => ({ push() {}, refresh() {} }),
+                useSearchParams: () => ({ get: () => null }),
+              };
+            if (name === "./client")
+              return {
+                ServiceError: class extends Error {},
+                LoadState: () => null,
+                useService: (operation) => ({
+                  data: data[operation],
+                  error: "",
+                  loading: false,
+                  refresh() {},
+                }),
+                useMutation: () => ({
+                  pending: false,
+                  message: "",
+                  setMessage() {},
+                  run: (fn) => fn(),
+                }),
+                service: async (operation, input) => {
+                  calls.push({ operation, input });
+                  return operation === "interviewFollowUp"
+                    ? { followUpQuestion: "어떤 일을 하셨나요?" }
+                    : {};
+                },
+              };
+            if (name === "./profile-model") return model;
+            if (name === "./profile-metadata.json") return metadata;
+            if (name === "./voice-recorder")
+              return { VoiceRecorder: () => null };
+            if (name === "./profile-ai")
+              return {
+                InterviewCandidates: () =>
+                  element("section", { children: "이야기에서 찾은 경력·경험" }),
+                storyText: (t, q, a) => (q && a ? t + "\n" + q + "\n" + a : t),
+              };
+            if (name === "./profile-question-fields") return {};
+            if (name === "./profile-fields") return {};
+            if (name === "../senior/public-consent-dialog") return {};
+            if (name === "next/link") return {};
+            if (name === "../senior/senior.module.css") return {};
+            throw Error(name);
           },
         },
-      ).outputText,
-      {
-        exports,
-        require(name) {
-          if (name === "react/jsx-runtime")
-            return { jsx: element, jsxs: element };
-          if (name === "react")
-            return {
-              useRef(initial) {
-                const index = cursor++;
-                if (!(index in states)) states[index] = { current: initial };
-                return states[index];
-              },
-              useState(initial) {
-                const index = cursor++;
-                if (!(index in states))
-                  states[index] =
-                    typeof initial === "function" ? initial() : initial;
-                return [
-                  states[index],
-                  (v) => {
-                    states[index] =
-                      typeof v === "function" ? v(states[index]) : v;
-                  },
-                ];
-              },
-            };
-          if (name === "next/navigation")
-            return {
-              useRouter: () => ({ push() {}, refresh() {} }),
-              useSearchParams: () => ({ get: () => null }),
-            };
-          if (name === "./client")
-            return {
-              ServiceError: class extends Error {},
-              LoadState: () => null,
-              useService: (operation) => ({
-                data: data[operation],
-                error: "",
-                loading: false,
-                refresh() {},
-              }),
-              useMutation: () => ({
-                pending: false,
-                message: "",
-                setMessage() {},
-                run: (fn) => fn(),
-              }),
-              service: async (operation, input) => {
-                calls.push({ operation, input });
-                return operation === "interviewFollowUp"
-                  ? { followUpQuestion: "어떤 일을 하셨나요?" }
-                  : {};
-              },
-            };
-          if (name === "./profile-model") return model;
-          if (name === "./profile-metadata.json") return metadata;
-          if (name === "./voice-recorder") return { VoiceRecorder: () => null };
-          if (name === "./profile-ai")
-            return {
-              InterviewCandidates: () => null,
-              storyText: (t, q, a) => (q && a ? t + "\n" + q + "\n" + a : t),
-            };
-          if (name === "./profile-question-fields") return {};
-          if (name === "./profile-fields") return {};
-          if (name === "../senior/public-consent-dialog") return {};
-          if (name === "next/link") return {};
-          if (name === "../senior/senior.module.css") return {};
-          throw Error(name);
-        },
-      },
-    );
-    function nodes(root) {
-      if (!root) return [];
-      if (Array.isArray(root)) return root.flatMap(nodes);
-      if (typeof root !== "object") return [root];
-      if (typeof root.type === "function") return nodes(root.type(root.props));
-      return [root, ...nodes(root.props?.children)];
-    }
-    const text = (node) =>
-      nodes(node)
-        .filter((n) => typeof n === "string")
-        .join("");
-    const render = () => {
-      cursor = 0;
-      return nodes(exports.ApiInterview());
-    };
-    let tree = render();
-    tree
-      .find((n) => n.type === "textarea")
-      .props.onChange({ target: { value: "조리 보조로 일했어요" } });
-    tree = render();
-    await tree
-      .find((n) => n.type === "button" && text(n) === "추가 질문 받기")
-      .props.onClick();
-    tree = render();
-    assert.equal(
-      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-      false,
-    );
-    assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
-    tree
-      .find((n) => n.type === "textarea")
-      .props.onChange({ target: { value: "학교 조리 보조로 일했어요" } });
-    tree = render();
-    assert.equal(
-      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-      false,
-    );
-    assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
-    await tree
-      .find((n) => n.type === "button" && text(n) === "다음")
-      .props.onClick();
-    await new Promise(setImmediate);
-    tree = render();
-    assert.equal(
-      tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
-      true,
-    );
-    assert.equal(
-      calls.filter((c) => c.operation === "interviewFollowUp").length,
-      1,
-    );
-    assert.equal(
-      calls.filter((c) => c.operation === "createInterview").length,
-      0,
-    );
-    tree.find((n) => n.type === "button" && text(n) === "이전").props.onClick();
-    tree = render();
-    assert.equal(
-      tree.find((n) => n.type === "textarea").props.value,
-      "학교 조리 보조로 일했어요",
-    );
-    await tree
-      .find((n) => n.type === "button" && text(n) === "다음")
-      .props.onClick();
-    await new Promise(setImmediate);
-    tree = render();
-    const dialog = tree.find((n) => n.type === "dialog");
-    await nodes(dialog)
-      .find((n) => n.type === "button" && text(n) === exitChoice)
-      .props.onClick();
-    await new Promise(setImmediate);
-    const writes = calls.filter((c) => c.operation === "createInterview");
-    assert.equal(writes.length, exitChoice === "저장" ? 1 : 0);
-    if (writes.length)
-      assert.equal(writes[0].input.body.rawText, "학교 조리 보조로 일했어요");
-  });
+      );
+      function nodes(root) {
+        if (!root) return [];
+        if (Array.isArray(root)) return root.flatMap(nodes);
+        if (typeof root !== "object") return [root];
+        if (typeof root.type === "function")
+          return nodes(root.type(root.props));
+        return [root, ...nodes(root.props?.children)];
+      }
+      const text = (node) =>
+        nodes(node)
+          .filter((n) => typeof n === "string")
+          .join("");
+      const render = () => {
+        cursor = 0;
+        const tree = nodes(exports.ApiInterview());
+        tree.find((node) => node.type === "h1").props.ref.current = heading;
+        effects.splice(0).forEach((effect) => effect());
+        return tree;
+      };
+      let tree = render();
+      scrollTop = 500;
+      tree
+        .find((n) => n.type === "textarea")
+        .props.onChange({ target: { value: "조리 보조로 일했어요" } });
+      tree = render();
+      assert.equal(
+        scrollTop,
+        500,
+        "editing the same question keeps its scroll",
+      );
+      await tree
+        .find((n) => n.type === "button" && text(n) === "추가 질문 받기")
+        .props.onClick();
+      tree = render();
+      assert.equal(
+        tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+        false,
+      );
+      assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+      tree
+        .find((n) => n.type === "textarea")
+        .props.onChange({ target: { value: "학교 조리 보조로 일했어요" } });
+      tree = render();
+      assert.equal(
+        tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+        false,
+      );
+      assert.equal(tree.filter((n) => n.type === "textarea").length, 2);
+      await tree
+        .find((n) => n.type === "button" && text(n) === "다음")
+        .props.onClick();
+      await new Promise(setImmediate);
+      tree = render();
+      assert.equal(
+        tree.some((n) => n.type === "button" && text(n) === "추가 질문 받기"),
+        true,
+      );
+      assert.equal(scrollTop, 0, "the next question starts at the top");
+      assert.equal(focused.at(-1).preventScroll, true);
+      assert.equal(
+        calls.filter((c) => c.operation === "interviewFollowUp").length,
+        1,
+      );
+      assert.equal(
+        calls.filter((c) => c.operation === "createInterview").length,
+        0,
+      );
+      scrollTop = 500;
+      tree
+        .find((n) => n.type === "button" && text(n) === "이전")
+        .props.onClick();
+      tree = render();
+      assert.equal(scrollTop, 0, "the previous question starts at the top");
+      assert.equal(
+        tree.find((n) => n.type === "textarea").props.value,
+        "학교 조리 보조로 일했어요",
+      );
+      await tree
+        .find((n) => n.type === "button" && text(n) === "다음")
+        .props.onClick();
+      await new Promise(setImmediate);
+      tree = render();
+      if (completed) {
+        tree
+          .find((n) => n.type === "textarea")
+          .props.onChange({ target: { value: "동네 청소를 했어요" } });
+        tree = render();
+        await tree
+          .find((n) => n.type === "button" && text(n) === "다음")
+          .props.onClick();
+        await new Promise(setImmediate);
+        tree = render();
+        assert.equal(
+          calls.filter((c) => c.operation === "createInterview").length,
+          0,
+          "finishing the last question must not save",
+        );
+        assert.match(text(tree.find((n) => n.type === "h1")), /저장해 주세요/);
+        tree
+          .find(
+            (n) =>
+              n.type === "button" && text(n).trim() === "경력·경험 입력하기",
+          )
+          .props.onClick();
+        tree = render();
+      }
+      if (["공개 동의", "비공개 저장"].includes(exitChoice)) {
+        assert.equal(text(tree).includes("이야기에서 찾은 경력·경험"), false);
+        tree
+          .find((n) => typeof n.props?.onDecision === "function")
+          .props.onDecision(exitChoice === "공개 동의");
+        await new Promise(setImmediate);
+        tree = render();
+        assert.match(
+          text(tree.find((n) => n.type === "h1")),
+          /모두 저장했어요/,
+        );
+        assert.equal(text(tree).includes("이야기에서 찾은 경력·경험"), false);
+        assert.equal(
+          calls.filter((c) => c.operation === "createInterview").length,
+          2,
+        );
+        assert.equal(
+          calls.find((c) => c.operation === "saveProfileConsents").input.body
+            .publicProfile,
+          exitChoice === "공개 동의",
+        );
+        return;
+      }
+      const dialog = tree.find((n) => n.type === "dialog");
+      await nodes(dialog)
+        .find((n) => n.type === "button" && text(n) === exitChoice)
+        .props.onClick();
+      await new Promise(setImmediate);
+      const writes = calls.filter((c) => c.operation === "createInterview");
+      assert.equal(
+        writes.length,
+        exitChoice === "저장" ? (completed ? 2 : 1) : 0,
+      );
+      if (writes.length)
+        assert.equal(writes[0].input.body.rawText, "학교 조리 보조로 일했어요");
+    });
 
 test("SCALE_3 without server option rows renders all three choices and submits the selected numeric level", () => {
   const exports = {},
@@ -1616,4 +1712,43 @@ test("SCALE_3 without server option rows renders all three choices and submits t
       "서버 보기2",
     ]);
   }
+});
+
+test("cursor pages count 1001 real rows across server pages without inventing totals", async () => {
+  const calls = [];
+  const result = await collectCursorPages(async (cursor) => {
+    const start = cursor ? Number(cursor) : 0;
+    calls.push(cursor);
+    const end = Math.min(1001, start + 100);
+    return {
+      items: Array.from({ length: end - start }, (_, i) => start + i + 1),
+      nextCursor: end < 1001 ? String(end) : null,
+    };
+  });
+  assert.equal(result.length, 1001);
+  assert.equal(calls.length, 11);
+  assert.deepEqual(
+    result.slice(20, 30),
+    [21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+  );
+  assert.equal(Math.ceil(result.length / 10), 101);
+});
+
+test("cursor page counting rejects repeated cursors and stops after cancellation", async () => {
+  await assert.rejects(
+    () => collectCursorPages(async () => ({ items: [1], nextCursor: "same" })),
+    /목록을 끝까지/,
+  );
+  let active = true,
+    reads = 0;
+  const result = await collectCursorPages(
+    async () => {
+      reads++;
+      active = false;
+      return { items: [1], nextCursor: "next" };
+    },
+    () => active,
+  );
+  assert.equal(result, null);
+  assert.equal(reads, 1);
 });
