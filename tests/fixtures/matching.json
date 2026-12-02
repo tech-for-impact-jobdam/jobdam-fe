@@ -1,0 +1,208 @@
+{
+  "targets": {
+    "recruitmentId": "101",
+    "programType": "PUBLIC_SERVICE",
+    "selectableSeniorCount": 3,
+    "selectableJobCapacity": 3,
+    "seniors": [
+      {
+        "id": "12",
+        "name": "김어르신",
+        "employeeNumber": "S-101",
+        "officialScore": 90,
+        "selectable": true
+      },
+      {
+        "id": "15",
+        "name": "이 어르신",
+        "employeeNumber": "S-102",
+        "officialScore": 86,
+        "selectable": true
+      },
+      {
+        "id": "20",
+        "name": "박 어르신",
+        "employeeNumber": "S-103",
+        "officialScore": 82,
+        "selectable": true
+      }
+    ],
+    "jobs": [
+      {
+        "id": "31",
+        "jobNumber": "J-01",
+        "title": "복지관 안내",
+        "remainingCapacity": 2,
+        "selectable": true
+      },
+      {
+        "id": "42",
+        "jobNumber": "J-02",
+        "title": "도서관 정리",
+        "remainingCapacity": 1,
+        "selectable": true
+      }
+    ],
+    "nextSeniorCursor": null,
+    "nextJobCursor": null
+  },
+  "created": {
+    "runId": "1000",
+    "parentRunId": null,
+    "recruitmentId": "101",
+    "operation": "CHECK",
+    "status": "COMPLETED",
+    "seniorCount": 3,
+    "jobCount": 2,
+    "mock": true
+  },
+  "run": {
+    "runId": "1000",
+    "parentRunId": null,
+    "recruitmentId": "101",
+    "operation": "CHECK",
+    "status": "COMPLETED",
+    "seniorCount": 3,
+    "jobCount": 2,
+    "createdAt": "2026-12-02T01:37:13.023Z",
+    "completedAt": "2026-12-02T01:37:13.023Z",
+    "mock": true,
+    "seniorIds": ["12", "15", "20"],
+    "jobIds": ["31", "42"]
+  },
+  "/candidates": {
+    "items": [
+      {
+        "candidateId": "100001231",
+        "runId": "1000",
+        "seniorId": "12",
+        "jobId": "31",
+        "feasibility": "FEASIBLE",
+        "fitScore": 90,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      },
+      {
+        "candidateId": "100001242",
+        "runId": "1000",
+        "seniorId": "12",
+        "jobId": "42",
+        "feasibility": "FEASIBLE",
+        "fitScore": 87,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      },
+      {
+        "candidateId": "100001531",
+        "runId": "1000",
+        "seniorId": "15",
+        "jobId": "31",
+        "feasibility": "FEASIBLE",
+        "fitScore": 85,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      },
+      {
+        "candidateId": "100001542",
+        "runId": "1000",
+        "seniorId": "15",
+        "jobId": "42",
+        "feasibility": "FEASIBLE",
+        "fitScore": 82,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      },
+      {
+        "candidateId": "100002031",
+        "runId": "1000",
+        "seniorId": "20",
+        "jobId": "31",
+        "feasibility": "FEASIBLE",
+        "fitScore": 80,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      },
+      {
+        "candidateId": "100002042",
+        "runId": "1000",
+        "seniorId": "20",
+        "jobId": "42",
+        "feasibility": "REVIEW",
+        "fitScore": 77,
+        "isExcluded": false,
+        "exclusionReason": null,
+        "exclusionNote": null
+      }
+    ],
+    "summary": {
+      "feasibleSeniorCount": 5,
+      "infeasibleSeniorCount": 0,
+      "reviewSeniorCount": 1,
+      "totalCandidateCount": 6
+    },
+    "nextCursor": null
+  },
+  "/results": {
+    "items": [],
+    "summary": {
+      "assigned": 0,
+      "unassigned": 0,
+      "jobTotals": []
+    },
+    "nextCursor": null
+  },
+  "/offers": {
+    "items": [],
+    "summary": {
+      "total": 0,
+      "pendingApproval": 0,
+      "proposed": 0,
+      "accepted": 0,
+      "rejected": 0
+    },
+    "nextCursor": null
+  },
+  "runs": {
+    "items": [
+      {
+        "runId": "1000",
+        "parentRunId": null,
+        "recruitmentId": "101",
+        "operation": "CHECK",
+        "status": "COMPLETED",
+        "seniorCount": 3,
+        "jobCount": 2,
+        "createdAt": "2026-12-02T01:37:13.023Z",
+        "completedAt": "2026-12-02T01:37:13.023Z",
+        "mock": true
+      }
+    ],
+    "nextCursor": null
+  },
+  "candidate": {
+    "candidateId": "100001231",
+    "runId": "1000",
+    "seniorId": "12",
+    "jobId": "31",
+    "feasibility": "FEASIBLE",
+    "fitScore": 90,
+    "isExcluded": false,
+    "exclusionReason": null,
+    "exclusionNote": null,
+    "detail": {
+      "reasons": ["희망 지역과 근무 조건이 일치합니다."],
+      "unmet": [],
+      "toCheck": ["mock response"]
+    },
+    "commute": {
+      "durationMinutes": 25,
+      "routeMode": "TRANSIT"
+    },
+    "mock": true
+  }
+}

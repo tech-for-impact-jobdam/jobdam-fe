@@ -31,6 +31,7 @@ type Entry = {
   role: string;
   public: boolean;
   status: number;
+  statuses?: number[];
   body: Schema | null;
   params: Schema;
   query: Schema;
@@ -194,7 +195,7 @@ export async function requestService(
         : {}),
       ...(entry.body ? { body: JSON.stringify(data.body) } : {}),
     });
-    if (response.status !== entry.status)
+    if (!(entry.statuses || [entry.status]).includes(response.status))
       throw Error("Unexpected service status");
     if (!entry.response) return { ok: true, data: null };
     const result: unknown = await response.json();
