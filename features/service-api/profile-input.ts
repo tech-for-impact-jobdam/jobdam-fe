@@ -6,6 +6,34 @@ export function validProfileInput(
 ) {
   const input = body as Record<string, unknown> | undefined;
   if (!input) return true;
+  if (
+    operation === "createMatchingRun" &&
+    input.operation === "RECOMPUTE" &&
+    !input.parentRunId
+  )
+    return false;
+  if (operation === "patchMatchingCandidate") {
+    if (
+      input.isExcluded === false &&
+      (input.exclusionReason !== null || input.exclusionNote !== null)
+    )
+      return false;
+    if (
+      input.isExcluded === true &&
+      (!input.exclusionReason ||
+        (input.exclusionReason === "OTHER" &&
+          (typeof input.exclusionNote !== "string" ||
+            !input.exclusionNote.trim())))
+    )
+      return false;
+  }
+  if (
+    operation === "sendMatchingOffers" &&
+    (typeof input.responseDeadline !== "string" ||
+      !Number.isFinite(Date.parse(input.responseDeadline)) ||
+      Date.parse(input.responseDeadline) <= now.getTime())
+  )
+    return false;
   const today = new Date(now.getTime() + 9 * 60 * 60 * 1000)
     .toISOString()
     .slice(0, 10);

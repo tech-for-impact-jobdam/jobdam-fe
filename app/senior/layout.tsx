@@ -1,3 +1,5 @@
+import "@/features/senior/design/tokens.css";
+import "@/features/senior/design/components.css";
 import { Suspense } from "react";
 import { SeniorAuthBoundary } from "@/features/auth/senior-boundary";
 export default function Layout({ children }: { children: React.ReactNode }) {

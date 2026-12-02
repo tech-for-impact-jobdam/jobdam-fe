@@ -1,0 +1,345 @@
+/* Reusable senior components. Load after senior-design-tokens.css. */
+.sd-scope {
+  font-family: var(--sd-font);
+  font-size: var(--sd-text-body);
+  line-height: var(--sd-leading);
+  color: var(--sd-ink);
+  font-synthesis: none;
+  overflow-wrap: anywhere;
+}
+.sd-scope * {
+  box-sizing: border-box;
+}
+.sd-scope button,
+.sd-scope input,
+.sd-scope textarea,
+.sd-scope select {
+  font: inherit;
+  color: inherit;
+}
+.sd-scope a {
+  color: var(--sd-blue);
+  text-underline-offset: 0.2em;
+}
+.sd-scope :where(button, a, input, textarea, select, summary):focus-visible {
+  outline: 3px solid var(--sd-ink);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px var(--sd-surface);
+}
+.sd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: var(--sd-target);
+  padding: 0.75rem 1.25rem;
+  border: 2px solid var(--sd-line);
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-surface);
+  color: var(--sd-ink);
+  font: 700 var(--sd-text-body)/1.5 var(--sd-font);
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+a.sd-button {
+  color: var(--sd-ink);
+  text-decoration: none;
+}
+.sd-button:hover {
+  background: var(--sd-soft);
+}
+.sd-button.primary,
+a.sd-button.primary {
+  min-height: var(--sd-target-primary);
+  background: var(--sd-blue);
+  border-color: var(--sd-blue);
+  color: #fff;
+}
+.sd-button.primary:hover {
+  background: var(--sd-blue-hover);
+  border-color: var(--sd-blue-hover);
+}
+.sd-button.warning {
+  background: var(--sd-yellow);
+  border-color: var(--sd-ink);
+  color: var(--sd-ink);
+}
+.sd-button.danger {
+  background: var(--sd-danger);
+  border-color: var(--sd-danger);
+  color: #fff;
+}
+.sd-button:active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.sd-button:disabled,
+.sd-button[aria-disabled="true"] {
+  background: var(--sd-soft);
+  border-color: var(--sd-line);
+  color: var(--sd-muted);
+  cursor: not-allowed;
+}
+.sd-button svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+}
+.sd-field {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  font-size: var(--sd-text-body);
+}
+.sd-field label,
+.sd-field > span:first-child {
+  font-weight: 700;
+}
+.sd-field input,
+.sd-field textarea,
+.sd-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--sd-target-primary);
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--sd-line);
+  border-radius: var(--sd-radius-control);
+  background: var(--sd-surface);
+  font: 400 var(--sd-text-body)/1.5 var(--sd-font);
+}
+.sd-field textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+.sd-field input::placeholder,
+.sd-field textarea::placeholder {
+  color: var(--sd-muted);
+  opacity: 1;
+}
+.sd-field input[aria-invalid="true"],
+.sd-field textarea[aria-invalid="true"] {
+  border-color: var(--sd-danger);
+}
+.sd-field small,
+.sd-help {
+  font-size: var(--sd-text-small);
+  color: var(--sd-muted);
+}
+.sd-error {
+  font-size: var(--sd-text-small);
+  color: var(--sd-danger);
+  font-weight: 700;
+}
+.sd-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  min-height: var(--sd-target);
+  padding: 1rem;
+  border: 2px solid var(--sd-line);
+  border-radius: var(--sd-radius-control);
+  background: var(--sd-surface);
+  font-size: var(--sd-text-body);
+  cursor: pointer;
+  line-height: 1.6;
+}
+.sd-choice:has(input:checked) {
+  border-color: var(--sd-blue);
+  background: var(--sd-blue-soft);
+  box-shadow: inset 0 0 0 1px var(--sd-blue);
+}
+.sd-choice input {
+  appearance: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 1.75rem;
+  margin: 0.125rem 0 0;
+  border: 2px solid var(--sd-line);
+  border-radius: 0.375rem;
+  background: #fff;
+  cursor: pointer;
+}
+.sd-choice input:checked {
+  background: var(--sd-blue);
+  border-color: var(--sd-blue);
+}
+.sd-choice input[type="checkbox"]:checked::after {
+  content: "";
+  display: block;
+  width: 0.5rem;
+  height: 0.875rem;
+  border: solid white;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  margin: 0.1875rem 0.5rem;
+}
+.sd-choice input[type="radio"] {
+  border-radius: 50%;
+}
+.sd-choice input[type="radio"]:checked {
+  box-shadow: inset 0 0 0 5px white;
+}
+.sd-card {
+  background: var(--sd-surface);
+  border: 1px solid #d4d8de;
+  border-radius: var(--sd-radius-card);
+  padding: var(--sd-space-3);
+}
+.sd-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 2px solid var(--sd-blue);
+  border-radius: var(--sd-radius-control);
+  padding: 1rem;
+  background: var(--sd-blue-soft);
+  font-size: var(--sd-text-body);
+  line-height: 1.6;
+}
+.sd-alert p {
+  margin: 0;
+}
+.sd-alert strong {
+  display: block;
+}
+.sd-alert svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+}
+.sd-alert.warning {
+  background: var(--sd-yellow);
+  border-color: var(--sd-ink);
+  color: var(--sd-ink);
+}
+.sd-alert.danger {
+  background: var(--sd-red-soft);
+  border-color: var(--sd-danger);
+  color: var(--sd-danger);
+}
+.sd-alert.success {
+  background: var(--sd-green-soft);
+  border-color: var(--sd-success);
+  color: var(--sd-success);
+}
+.sd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-blue-soft);
+  color: var(--sd-blue);
+  font-size: var(--sd-text-small);
+  font-weight: 700;
+}
+/* Status notices are rounded rectangles, including short one-line messages.
+   Preview selectors share these declarations with the downloadable components. */
+.sd-status {
+  display: inline-block;
+  margin: 0 0 1rem;
+  font-size: var(--sd-text-body);
+  background: var(--sd-blue-soft);
+  color: var(--sd-blue);
+}
+.sd-status,
+.design-preview .screen.mobile .home-status-label {
+  border: 2px solid var(--sd-ink);
+  border-radius: var(--sd-radius-control);
+  padding: 8px 12px;
+  white-space: normal;
+  line-height: 1.6;
+  font-weight: 700;
+}
+.sd-status.success,
+.design-preview .screen.mobile .home-status-label.available {
+  background: var(--sd-green-soft);
+  color: var(--sd-success);
+}
+.sd-status.warning,
+.design-preview .screen.mobile .home-status-label.unavailable,
+.design-preview .screen.mobile .home-status-label.offered {
+  background: var(--sd-yellow);
+  color: var(--sd-ink);
+}
+.sd-status.info,
+.design-preview .screen.mobile .home-status-label.reviewing {
+  background: var(--sd-blue-soft);
+  color: var(--sd-blue);
+}
+/* Text-only navigation. Place after the scrollable content in a flex column. */
+.sd-bottom-nav,
+body.design-preview .screen.mobile.phone-device .bottom-nav {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  margin: 0;
+  background: #fff;
+  border-top: 1px solid var(--sd-line);
+  box-shadow: 0 -4px 16px #171a1f08;
+}
+.sd-bottom-nav .sd-button,
+.design-preview .screen.mobile .bottom-nav .button {
+  min-width: 0;
+  min-height: 64px;
+  padding: 12px 4px;
+  font-size: var(--sd-text-small);
+  line-height: 1.5;
+  color: var(--sd-ink);
+  border: 2px solid transparent;
+  background: white;
+  border-radius: var(--sd-radius-pill);
+  white-space: normal;
+}
+.sd-bottom-nav .sd-button[aria-current="page"],
+.sd-bottom-nav .sd-button[aria-current="page"]:hover,
+.design-preview .screen.mobile .bottom-nav .button.primary,
+.design-preview .screen.mobile .bottom-nav .button.primary:hover {
+  color: var(--sd-blue);
+  border-color: var(--sd-blue);
+  background: var(--sd-blue-soft);
+}
+@media (max-width: 350px) {
+  .sd-bottom-nav,
+  body.design-preview .screen.mobile.phone-device .bottom-nav {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .sd-bottom-nav .sd-button,
+  .design-preview .screen.mobile .bottom-nav .button {
+    padding-inline: 2px;
+  }
+}
+.sd-scope [hidden] {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-scope * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .sd-button,
+  .sd-choice,
+  .sd-field input,
+  .sd-field textarea,
+  .sd-alert {
+    border: 2px solid ButtonText;
+  }
+  .sd-choice input:checked {
+    appearance: auto;
+  }
+  .sd-choice input:checked::after {
+    display: none;
+  }
+}

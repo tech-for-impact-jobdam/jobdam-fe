@@ -7,7 +7,13 @@ import s from "./senior.module.css";
 import { useSenior } from "./store";
 import { checkSeniorSession } from "../auth/senior-actions";
 import { useSeniorAuth } from "../auth/senior-context";
-export function SeniorShell({ children }: { children: React.ReactNode }) {
+export function SeniorShell({
+  children,
+  displayName = "",
+}: {
+  children: React.ReactNode;
+  displayName?: string;
+}) {
   const path = usePathname(),
     router = useRouter(),
     store = useSenior();
@@ -78,10 +84,16 @@ export function SeniorShell({ children }: { children: React.ReactNode }) {
     path === "/senior/interview" ||
     path === "/senior/experience";
   return (
-    <div className={s.shell}>
+    <div className={`sd-scope ${s.shell}`}>
       <header className={s.header}>
         <Link href="/senior">JOB담</Link>
-        <span>{path === "/senior" ? "방문 준비" : "나의 JOB담"}</span>
+        <span>
+          {signedIn
+            ? `${(auth.mode === "api" ? displayName : store.data.answers.name) || "회원"}님`
+            : path === "/senior"
+              ? "방문 준비"
+              : "나의 JOB담"}
+        </span>
       </header>
       <main ref={content} className={s.contentViewport}>
         <div className={s.main}>

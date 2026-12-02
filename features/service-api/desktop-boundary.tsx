@@ -15,7 +15,9 @@ export async function DesktopApiBoundary({
   children: React.ReactNode;
 }) {
   const jar = await cookies(),
-    session = await createSeniorAuth(jar).session();
+    session = await createSeniorAuth(jar).session(
+      audience === "org" ? "ORG_STAFF" : "BUSINESS",
+    );
   return (
     <DesktopApiProvider
       value={{

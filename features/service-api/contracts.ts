@@ -657,5 +657,10 @@ import type {
   AiInputs,
   AiData,
 } from "./profile-contracts";
-export type ServiceInputs = CoreServiceInputs & ProfileInputs & AiInputs;
-export type ServiceData = CoreServiceData & ProfileData & AiData;
+export type ServiceInputs = CoreServiceInputs &
+  ProfileInputs &
+  AiInputs &
+  MatchingInputs;
+export type ServiceData = CoreServiceData & ProfileData & AiData & MatchingData;
+
+import type { MatchingInputs, MatchingData } from "./matching-contracts";

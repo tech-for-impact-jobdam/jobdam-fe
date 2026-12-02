@@ -5397,5 +5397,1648 @@
       }
     },
     "idempotent": false
+  },
+  "matchingTargets": {
+    "method": "GET",
+    "path": "/v1/org/matching/targets",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recruitmentId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recruitmentId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "programType": {
+          "type": "string"
+        },
+        "selectableSeniorCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "selectableJobCapacity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seniors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "employeeNumber": {
+                "type": "string",
+                "nullable": true
+              },
+              "officialScore": {
+                "type": "number",
+                "nullable": true
+              },
+              "selectable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "employeeNumber",
+              "officialScore",
+              "selectable"
+            ]
+          }
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "jobNumber": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "remainingCapacity": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "selectable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "jobNumber",
+              "title",
+              "remainingCapacity",
+              "selectable"
+            ]
+          }
+        },
+        "nextSeniorCursor": {
+          "type": "string",
+          "nullable": true
+        },
+        "nextJobCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": [
+        "recruitmentId",
+        "programType",
+        "selectableSeniorCount",
+        "selectableJobCapacity",
+        "seniors",
+        "jobs",
+        "nextSeniorCursor",
+        "nextJobCursor"
+      ]
+    },
+    "idempotent": false
+  },
+  "createMatchingRun": {
+    "method": "POST",
+    "path": "/v1/org/matching/runs",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recruitmentId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "seniorIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "jobIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["CHECK", "OPTIMIZE", "RECOMPUTE"]
+        },
+        "parentRunId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        }
+      },
+      "required": [
+        "recruitmentId",
+        "seniorIds",
+        "jobIds",
+        "operation",
+        "parentRunId"
+      ]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "parentRunId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "recruitmentId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["CHECK", "OPTIMIZE", "RECOMPUTE"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+        },
+        "seniorCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "jobCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seniorIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "jobIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "completedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$",
+          "nullable": true
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "operation", "status", "seniorCount", "jobCount"]
+    },
+    "idempotent": true,
+    "statuses": [200, 201, 202]
+  },
+  "matchingRuns": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "runId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "parentRunId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$",
+                "nullable": true
+              },
+              "recruitmentId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "operation": {
+                "type": "string",
+                "enum": ["CHECK", "OPTIMIZE", "RECOMPUTE"]
+              },
+              "status": {
+                "type": "string",
+                "enum": ["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+              },
+              "seniorCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "jobCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seniorIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$"
+                }
+              },
+              "jobIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$"
+                }
+              },
+              "createdAt": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+              },
+              "completedAt": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$",
+                "nullable": true
+              },
+              "mock": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "runId",
+              "operation",
+              "status",
+              "seniorCount",
+              "jobCount"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["items", "nextCursor"]
+    },
+    "idempotent": false
+  },
+  "matchingRun": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "parentRunId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "recruitmentId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["CHECK", "OPTIMIZE", "RECOMPUTE"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+        },
+        "seniorCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "jobCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seniorIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "jobIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "completedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$",
+          "nullable": true
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "operation", "status", "seniorCount", "jobCount"]
+    },
+    "idempotent": false
+  },
+  "matchingCandidates": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}/candidates",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "candidateId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "runId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "seniorId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "jobId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "feasibility": {
+                "type": "string",
+                "enum": ["FEASIBLE", "REVIEW", "INFEASIBLE"]
+              },
+              "fitScore": {
+                "type": "number",
+                "nullable": true
+              },
+              "isExcluded": {
+                "type": "boolean"
+              },
+              "exclusionReason": {
+                "type": "string",
+                "enum": [
+                  "WORK_CONTENT",
+                  "COMMUTE",
+                  "SCHEDULE",
+                  "PERFORMANCE",
+                  "NO_LONGER_WILLING",
+                  "OTHER"
+                ],
+                "nullable": true
+              },
+              "exclusionNote": {
+                "type": "string",
+                "nullable": true
+              },
+              "detail": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unmet": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "toCheck": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              },
+              "commute": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "durationMinutes": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "routeMode": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [],
+                "nullable": true
+              },
+              "mock": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "candidateId",
+              "runId",
+              "seniorId",
+              "jobId",
+              "feasibility",
+              "isExcluded"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "feasibleSeniorCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "infeasibleSeniorCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reviewSeniorCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "totalCandidateCount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "feasibleSeniorCount",
+            "infeasibleSeniorCount",
+            "reviewSeniorCount",
+            "totalCandidateCount"
+          ]
+        }
+      },
+      "required": ["items", "nextCursor", "summary"]
+    },
+    "idempotent": false
+  },
+  "matchingCandidate": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}/candidates/{candidateId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId", "candidateId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "seniorId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "jobId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "feasibility": {
+          "type": "string",
+          "enum": ["FEASIBLE", "REVIEW", "INFEASIBLE"]
+        },
+        "fitScore": {
+          "type": "number",
+          "nullable": true
+        },
+        "isExcluded": {
+          "type": "boolean"
+        },
+        "exclusionReason": {
+          "type": "string",
+          "enum": [
+            "WORK_CONTENT",
+            "COMMUTE",
+            "SCHEDULE",
+            "PERFORMANCE",
+            "NO_LONGER_WILLING",
+            "OTHER"
+          ],
+          "nullable": true
+        },
+        "exclusionNote": {
+          "type": "string",
+          "nullable": true
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unmet": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "toCheck": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": []
+        },
+        "commute": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "durationMinutes": {
+              "type": "number",
+              "nullable": true
+            },
+            "routeMode": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "required": [],
+          "nullable": true
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "candidateId",
+        "runId",
+        "seniorId",
+        "jobId",
+        "feasibility",
+        "isExcluded"
+      ]
+    },
+    "idempotent": false
+  },
+  "patchMatchingCandidate": {
+    "method": "PATCH",
+    "path": "/v1/org/matching/runs/{runId}/candidates/{candidateId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "isExcluded": {
+          "type": "boolean"
+        },
+        "exclusionReason": {
+          "type": "string",
+          "enum": [
+            "WORK_CONTENT",
+            "COMMUTE",
+            "SCHEDULE",
+            "PERFORMANCE",
+            "NO_LONGER_WILLING",
+            "OTHER"
+          ],
+          "nullable": true
+        },
+        "exclusionNote": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": ["isExcluded", "exclusionReason", "exclusionNote"]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId", "candidateId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "isExcluded": {
+          "type": "boolean"
+        },
+        "exclusionReason": {
+          "type": "string",
+          "enum": [
+            "WORK_CONTENT",
+            "COMMUTE",
+            "SCHEDULE",
+            "PERFORMANCE",
+            "NO_LONGER_WILLING",
+            "OTHER"
+          ],
+          "nullable": true
+        },
+        "exclusionNote": {
+          "type": "string",
+          "nullable": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "candidateId", "isExcluded"]
+    },
+    "idempotent": true
+  },
+  "matchingResults": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}/results",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resultId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "candidateId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$",
+                "nullable": true
+              },
+              "runId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "senior": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "employeeNumber": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": ["id", "name"]
+              },
+              "job": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "title"],
+                "nullable": true
+              },
+              "outcome": {
+                "type": "string",
+                "enum": ["ASSIGNED", "UNASSIGNED"]
+              },
+              "score": {
+                "type": "number",
+                "nullable": true
+              },
+              "isReviewed": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unmet": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "toCheck": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              },
+              "scoreBreakdown": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "skill": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "preference": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "region": {
+                    "type": "number",
+                    "nullable": true
+                  }
+                },
+                "required": []
+              },
+              "mock": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "resultId",
+              "senior",
+              "job",
+              "outcome",
+              "score",
+              "isReviewed"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "assigned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unassigned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "jobTotals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "assigned": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "capacity": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "remaining": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "title",
+                  "assigned",
+                  "capacity",
+                  "remaining"
+                ]
+              }
+            }
+          },
+          "required": ["assigned", "unassigned", "jobTotals"]
+        }
+      },
+      "required": ["items", "nextCursor", "summary"]
+    },
+    "idempotent": false
+  },
+  "matchingResult": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}/results/{resultId}",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "resultId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId", "resultId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resultId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "nullable": true
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "senior": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "employeeNumber": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          "required": ["id", "name"]
+        },
+        "job": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "title"],
+          "nullable": true
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["ASSIGNED", "UNASSIGNED"]
+        },
+        "score": {
+          "type": "number",
+          "nullable": true
+        },
+        "isReviewed": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unmet": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "toCheck": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": []
+        },
+        "scoreBreakdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "skill": {
+              "type": "number",
+              "nullable": true
+            },
+            "preference": {
+              "type": "number",
+              "nullable": true
+            },
+            "region": {
+              "type": "number",
+              "nullable": true
+            }
+          },
+          "required": []
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "resultId",
+        "senior",
+        "job",
+        "outcome",
+        "score",
+        "isReviewed"
+      ]
+    },
+    "idempotent": false
+  },
+  "confirmMatchingResult": {
+    "method": "PUT",
+    "path": "/v1/org/matching/runs/{runId}/results/{resultId}/confirmation",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "resultId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId", "resultId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resultId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "isReviewed": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["resultId", "runId", "isReviewed"]
+    },
+    "idempotent": true
+  },
+  "reviewMatchingRun": {
+    "method": "POST",
+    "path": "/v1/org/matching/runs/{runId}/review",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "reviewed": {
+          "type": "boolean"
+        },
+        "reviewedResultCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reviewedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "reviewed", "reviewedResultCount"]
+    },
+    "idempotent": true,
+    "statuses": [200, 201]
+  },
+  "approveMatchingRun": {
+    "method": "POST",
+    "path": "/v1/org/matching/runs/{runId}/approval",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "assignmentCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "jobAssignmentStatus": {
+          "type": "string",
+          "enum": ["PENDING_APPROVAL"]
+        },
+        "approvedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "approved", "assignmentCount"]
+    },
+    "idempotent": true,
+    "statuses": [200, 201]
+  },
+  "sendMatchingOffers": {
+    "method": "POST",
+    "path": "/v1/org/matching/runs/{runId}/offers",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "responseDeadline": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "proposalNote": {
+          "type": "string",
+          "maxLength": 2000,
+          "nullable": true
+        }
+      },
+      "required": ["responseDeadline", "proposalNote"]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "offerStatus": {
+          "type": "string",
+          "enum": ["PROPOSED"]
+        },
+        "offerCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "responseDeadline": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "mock": {
+          "type": "boolean"
+        }
+      },
+      "required": ["runId", "offerStatus", "offerCount", "responseDeadline"]
+    },
+    "idempotent": true,
+    "statuses": [200, 201, 202]
+  },
+  "matchingOffers": {
+    "method": "GET",
+    "path": "/v1/org/matching/runs/{runId}/offers",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      },
+      "required": ["runId"]
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "assignmentId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              "senior": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "employeeNumber": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": ["id", "name"]
+              },
+              "job": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "title"]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING_APPROVAL",
+                  "PROPOSED",
+                  "ACCEPTED",
+                  "REJECTED",
+                  "CANCELED"
+                ]
+              },
+              "responseDeadline": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*(?:Z|[+-]\\d{2}:\\d{2})$",
+                "nullable": true
+              },
+              "rejectReason": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "assignmentId",
+              "senior",
+              "job",
+              "status",
+              "responseDeadline",
+              "rejectReason"
+            ]
+          }
+        },
+        "nextCursor": {
+          "type": "string",
+          "nullable": true
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pendingApproval": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "proposed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "accepted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rejected": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "total",
+            "pendingApproval",
+            "proposed",
+            "accepted",
+            "rejected"
+          ]
+        }
+      },
+      "required": ["items", "nextCursor", "summary"]
+    },
+    "idempotent": false
   }
 }
