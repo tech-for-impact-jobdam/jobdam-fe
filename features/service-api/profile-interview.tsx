@@ -7,7 +7,8 @@ import {
   questionTitle,
 } from "./profile-question-fields";
 import { PublicConsentDialog } from "../senior/public-consent-dialog";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { needsExperienceOnly } from "./profile-completion";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useService,
@@ -46,6 +47,14 @@ export function ApiInterview() {
     search = useSearchParams();
   const queries = [p, q, r, i];
   const error = queries.find((query) => query.error)?.error || "";
+  const router = useRouter();
+  const experienceOnly =
+    search.get("all") !== "1" &&
+    !!p.data &&
+    needsExperienceOnly(p.data.completeness);
+  useEffect(() => {
+    if (experienceOnly) router.replace("/senior/experience");
+  }, [experienceOnly, router]);
   return (
     <>
       <LoadState
@@ -57,7 +66,7 @@ export function ApiInterview() {
             .forEach((query) => query.refresh())
         }
       />
-      {p.data && q.data && r.data && i.data && (
+      {!experienceOnly && p.data && q.data && r.data && i.data && (
         <InterviewForm
           profile={p.data}
           definitions={q.data}

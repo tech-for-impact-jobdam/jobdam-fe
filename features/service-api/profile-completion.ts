@@ -1,6 +1,14 @@
 import type { ProfileData } from "./profile-contracts";
 type Completion = ProfileData["seniorProfile"]["completeness"];
 type Fields = ProfileData["profileQuestions"]["fields"];
+export function needsExperienceOnly(value: Completion): boolean {
+  return (
+    !value.isComplete &&
+    value.missingBasicInfo.length === 0 &&
+    value.missingFields.length === 1 &&
+    value.missingFields[0] === "COMPETENCY"
+  );
+}
 // Same denominator as BE completeness: three basic values plus required fields
 // that have selectable items, or their separate region/experience input API.
 export function completionPercent(
