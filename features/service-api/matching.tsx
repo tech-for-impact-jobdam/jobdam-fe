@@ -29,10 +29,202 @@ const dateText = (value: string | null) =>
       " (한국 시간)"
     : "미정";
 export function ApiMatching() {
-  const targets = useService("matchingTargets", { query: { limit: 100 } });
+  const targets = useService("matchingTargets", {});
+  const search = useSearchParams();
+  const raw = search.get("runId");
+  const runId = raw && /^[1-9]\d*$/.test(raw) ? raw : null;
   return (
     <>
       <h2>일괄 최적 매칭 결과</h2>
+      <LoadState {...targets} retry={targets.refresh} />
+      {targets.data &&
+        (runId ? (
+          <ExistingRunTargets
+            key={runId}
+            runId={runId}
+            overview={targets.data}
+          />
+        ) : (
+          <RecruitmentTargets overview={targets.data} />
+        ))}
+    </>
+  );
+}
+function ExistingRunTargets({
+  runId,
+  overview,
+}: {
+  runId: string;
+  overview: Targets;
+}) {
+  const run = useService("matchingRun", { params: { runId } });
+  return (
+    <>
+      <LoadState {...run} retry={run.refresh} />
+      {run.data && (
+        <RecruitmentTargets
+          key={runId}
+          overview={overview}
+          initialRecruitmentId={run.data.recruitmentId}
+        />
+      )}
+    </>
+  );
+}
+const typePrograms = {
+  TYPE_1: "PUBLIC_SERVICE",
+  TYPE_2: "COMPETENCY",
+  TYPE_3: "COMMUNITY",
+} as const;
+function RecruitmentTargets({
+  overview,
+  initialRecruitmentId,
+}: {
+  overview: Targets;
+  initialRecruitmentId?: string;
+}) {
+  const router = useRouter();
+  const recruitments =
+    overview.recruitments ||
+    (overview.recruitmentId
+      ? [
+          {
+            id: overview.recruitmentId,
+            code: "",
+            name: label(overview.programType),
+            programType: overview.programType || "PUBLIC_SERVICE",
+          },
+        ]
+      : []);
+  const initial =
+    recruitments.find((r) => r.id === initialRecruitmentId) || recruitments[0];
+  const [chosenType, setType] = useState<keyof typeof typePrograms>(
+    () =>
+      (Object.keys(typePrograms) as Array<keyof typeof typePrograms>).find(
+        (k) => typePrograms[k] === initial?.programType,
+      ) || "TYPE_1",
+  );
+  const [recruitmentId, setRecruitment] = useState(
+    initialRecruitmentId || initial?.id || "",
+  );
+  const choices = recruitments.filter(
+    (r) => r.programType === typePrograms[chosenType],
+  );
+  return (
+    <>
+      <div
+        className="match-type-tabs"
+        role="group"
+        aria-label="매칭할 일자리 유형"
+      >
+        {(Object.keys(typePrograms) as Array<keyof typeof typePrograms>).map(
+          (type) => (
+            <button
+              key={type}
+              className={"button" + (type === chosenType ? " primary" : "")}
+              aria-pressed={type === chosenType}
+              onClick={() => {
+                setType(type);
+                setRecruitment(
+                  recruitments.find((r) => r.programType === typePrograms[type])
+                    ?.id || "",
+                );
+                router.replace("/org/matching", { scroll: false });
+              }}
+            >
+              {label(type)}
+            </button>
+          ),
+        )}
+      </div>
+      {choices.length > 0 && (
+        <label className="field">
+          모집
+          <select
+            value={recruitmentId}
+            onChange={(e) => {
+              setRecruitment(e.target.value);
+              router.replace("/org/matching", { scroll: false });
+            }}
+          >
+            {choices.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {recruitmentId ? (
+        <>
+          <RecentMatchingRuns recruitmentId={recruitmentId} />
+          <FilteredMatchingTargets
+            key={recruitmentId}
+            recruitmentId={recruitmentId}
+          />
+        </>
+      ) : (
+        <>
+          <p className="notice">선택한 유형의 모집이 없습니다.</p>
+          <MatchingWorkspace
+            key={chosenType}
+            targets={{
+              ...overview,
+              recruitmentId: null,
+              programType: typePrograms[chosenType],
+              selectableSeniorCount: 0,
+              selectableJobCapacity: 0,
+              seniors: [],
+              jobs: [],
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+function RecentMatchingRuns({ recruitmentId }: { recruitmentId: string }) {
+  const runs = useService("matchingRuns", { query: { limit: 100 } });
+  const router = useRouter(),
+    search = useSearchParams();
+  const rows =
+    runs.data?.items.filter((row) => row.recruitmentId === recruitmentId) || [];
+  return (
+    <>
+      <LoadState {...runs} retry={runs.refresh} />
+      {rows.length > 0 && (
+        <label className="field">
+          최근 실행
+          <select
+            value={search.get("runId") || ""}
+            onChange={(event) =>
+              router.replace(
+                event.target.value
+                  ? "/org/matching?runId=" +
+                      encodeURIComponent(event.target.value)
+                  : "/org/matching",
+                { scroll: false },
+              )
+            }
+          >
+            <option value="">새 대상 선택</option>
+            {rows.map((row) => (
+              <option key={row.runId} value={row.runId}>
+                {label(row.operation)} · 실행 {row.runId}
+                {row.createdAt ? " · " + dateText(row.createdAt) : ""} ·{" "}
+                {label(row.status)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+function FilteredMatchingTargets({ recruitmentId }: { recruitmentId: string }) {
+  const targets = useService("matchingTargets", { query: { recruitmentId } });
+  return (
+    <>
       <LoadState {...targets} retry={targets.refresh} />
       {targets.data && <MatchingWorkspace targets={targets.data} />}
     </>
@@ -61,66 +253,19 @@ function MatchingWorkspace({ targets }: { targets: Targets }) {
   const programType =
     targets.programType === "PUBLIC_SERVICE"
       ? "TYPE_1"
-      : ["SOCIAL_SERVICE", "COMPETENCY"].includes(targets.programType)
+      : ["SOCIAL_SERVICE", "COMPETENCY"].includes(targets.programType || "")
         ? "TYPE_2"
-        : ["MARKET", "COMMUNITY"].includes(targets.programType)
+        : ["MARKET", "COMMUNITY"].includes(targets.programType || "")
           ? "TYPE_3"
           : null;
-  const [chosenType, setChosenType] = useState(programType);
-  const available = chosenType === programType;
-  const displayedTargets: Targets = available
-    ? targets
-    : {
-        ...targets,
-        selectableSeniorCount: 0,
-        selectableJobCapacity: 0,
-        seniors: [],
-        jobs: [],
-      };
+  const chosenType = programType;
+  const available = !!targets.recruitmentId;
+  const displayedTargets = targets;
   return (
     <>
-      <div
-        className="match-type-tabs"
-        role="group"
-        aria-label="매칭할 일자리 유형"
-      >
-        {(["TYPE_1", "TYPE_2", "TYPE_3"] as const).map((type) => (
-          <button
-            type="button"
-            className={"button" + (type === chosenType ? " primary" : "")}
-            key={type}
-            aria-pressed={type === chosenType}
-            disabled={mutation.pending}
-            onClick={() => {
-              setChosenType(type);
-              if (type !== chosenType) {
-                setSeniors(
-                  type === programType
-                    ? targets.seniors
-                        .filter((row) => row.selectable)
-                        .map((row) => row.id)
-                    : [],
-                );
-                setJobs(
-                  type === programType
-                    ? targets.jobs
-                        .filter(
-                          (row) => row.selectable && row.remainingCapacity > 0,
-                        )
-                        .map((row) => row.id)
-                    : [],
-                );
-              }
-              open(null);
-            }}
-          >
-            {label(type)}
-          </button>
-        ))}
-      </div>
       <p className="muted">
         {label(chosenType)}
-        {!runId && " · 1회차"}
+        {!runId && " · 새 대상 선택"}
       </p>
       {available && runId ? (
         <RunWorkspace
@@ -174,7 +319,7 @@ function MatchingWorkspace({ targets }: { targets: Targets }) {
                   )
                     return;
                   const body = {
-                    recruitmentId: targets.recruitmentId,
+                    recruitmentId: targets.recruitmentId!,
                     seniorIds: selectedSeniors,
                     jobIds: selectedJobs,
                     operation: "CHECK" as const,
@@ -197,6 +342,11 @@ function MatchingWorkspace({ targets }: { targets: Targets }) {
           {mutation.message && (
             <p role="alert" className="notice error">
               {mutation.message}
+            </p>
+          )}
+          {mutation.pending && (
+            <p role="status">
+              필수조건을 검사하고 있어요. 완료될 때까지 기다려 주세요.
             </p>
           )}
         </>
@@ -586,6 +736,25 @@ function CompletedRun({
     [reviewed, setReviewed] = useState(false),
     [rosterOpen, setRosterOpen] = useState(true),
     [view, setView] = useState({ group: "ASSIGNED", job: "", reason: "" });
+  const resultData = results.data?.summaryDerived
+    ? {
+        ...results.data,
+        summary: {
+          ...results.data.summary,
+          jobTotals: targets.jobs
+            .filter((job) => !run.jobIds || run.jobIds.includes(job.id))
+            .map((job) => ({
+              jobId: job.id,
+              title: job.title,
+              capacity: job.capacity ?? job.remainingCapacity,
+              remaining: job.remainingCapacity,
+              assigned: results.data!.items.filter(
+                (row) => row.outcome === "ASSIGNED" && row.job?.id === job.id,
+              ).length,
+            })),
+        },
+      }
+    : results.data;
   const isCheck = run.operation === "CHECK",
     offered = !!offers.data?.items.some(
       (row) => row.status !== "PENDING_APPROVAL",
@@ -605,7 +774,11 @@ function CompletedRun({
   const incomplete =
     !!candidates.data?.nextCursor ||
     !!results.data?.nextCursor ||
-    !!offers.data?.nextCursor;
+    !!offers.data?.nextCursor ||
+    !!candidates.data?.possiblyTruncated ||
+    !!results.data?.possiblyTruncated ||
+    !!offers.data?.possiblyTruncated ||
+    (!isCheck && !!results.data && results.data.items.length < run.seniorCount);
   const blocked =
     dirty ||
     exclusionConflict ||
@@ -632,6 +805,11 @@ function CompletedRun({
   return (
     <>
       <Steps stage={stage} />
+      {busy && (
+        <p role="status">
+          매칭 요청을 처리하고 있어요. 완료될 때까지 기다려 주세요.
+        </p>
+      )}
 
       <LoadState
         loading={candidates.loading || results.loading || offers.loading}
@@ -671,7 +849,7 @@ function CompletedRun({
           ) : (
             <>
               <BatchSummary
-                data={results.data!}
+                data={resultData!}
                 candidates={candidates.data!.items}
                 targets={targets}
                 onView={(next) => {
@@ -696,7 +874,7 @@ function CompletedRun({
                 }
               />
               <ResultList
-                data={results.data!}
+                data={resultData!}
                 targets={targets}
                 view={view}
                 open={rosterOpen}
@@ -794,7 +972,6 @@ function CompletedRun({
                         )) {
                           await service("confirmMatchingResult", {
                             params: { ...params, resultId: row.resultId },
-                            body: {},
                             idempotencyKey: key(
                               "confirm:" + run.runId + ":" + row.resultId,
                             ),
@@ -802,7 +979,6 @@ function CompletedRun({
                         }
                         await service("reviewMatchingRun", {
                           params,
-                          body: {},
                           idempotencyKey: key("review:" + run.runId),
                         });
                         setReviewed(true);
@@ -824,7 +1000,6 @@ function CompletedRun({
                       mutation.run(async (key) => {
                         await service("approveMatchingRun", {
                           params,
-                          body: {},
                           idempotencyKey: key("approve:" + run.runId),
                         });
                         offers.refresh();
@@ -1197,14 +1372,20 @@ function BatchSummary({
 }) {
   const total = data.summary.assigned + data.summary.unassigned,
     rate = total ? Math.round((data.summary.assigned / total) * 100) : 0;
-  const jobs = data.summary.jobTotals.map((row) => ({
+  const totals = data.summary.jobTotals;
+  const jobs = totals.map((row) => ({
     ...row,
-    available:
-      targets.jobs.find((job) => job.id === row.jobId)?.remainingCapacity ??
-      row.capacity,
+    available: data.summaryDerived
+      ? row.capacity
+      : (targets.jobs.find((job) => job.id === row.jobId)?.remainingCapacity ??
+        row.capacity),
   }));
   const spare = jobs.reduce(
-    (sum, row) => sum + Math.max(0, row.available - row.assigned),
+    (sum, row) =>
+      sum +
+      (data.summaryDerived
+        ? row.remaining
+        : Math.max(0, row.available - row.assigned)),
     0,
   );
   const reasons = new Map<string, number>();
@@ -1268,7 +1449,12 @@ function BatchSummary({
                       />
                     </div>
                   </td>
-                  <td>{Math.max(0, row.available - row.assigned)}명</td>
+                  <td>
+                    {data.summaryDerived
+                      ? row.remaining
+                      : Math.max(0, row.available - row.assigned)}
+                    명
+                  </td>
                   <td>
                     <button
                       className="button"
@@ -1643,7 +1829,8 @@ function OfferList({ data }: { data: MatchingData["matchingOffers"] }) {
                   <td>
                     {row.status === "PROPOSED"
                       ? "응답을 기다리고 있습니다."
-                      : row.rejectReason ||
+                      : row.rejectReasonNote ||
+                        row.rejectReason ||
                         (row.status === "ACCEPTED"
                           ? "본인 수락"
                           : "사유 미등록")}
@@ -1719,7 +1906,9 @@ function Reasons({
           {(values as string[] | undefined)?.length ? (
             (values as string[]).map((text, i) => (
               <p key={i}>
-                {text === "mock response" ? "예시 판정 결과입니다." : text}
+                {text === "mock response"
+                  ? "예시 판정 결과입니다."
+                  : label(text)}
               </p>
             ))
           ) : (
@@ -1753,15 +1942,23 @@ function CandidateDetail({
         <>
           <p>
             {targets.seniors.find((row) => row.id === query.data!.seniorId)
-              ?.name || query.data.seniorId}{" "}
+              ?.name ||
+              query.data.senior?.name ||
+              query.data.seniorId}{" "}
             →{" "}
             {targets.jobs.find((row) => row.id === query.data!.jobId)?.title ||
+              query.data.job?.title ||
               query.data.jobId}
           </p>
           <p>적합도: {query.data.fitScore ?? "미평가"}</p>
           <Reasons detail={query.data.detail} />
           {query.data.commute && (
-            <p>예상 통근: {query.data.commute.durationMinutes ?? "미등록"}분</p>
+            <p>
+              예상 통근:{" "}
+              {query.data.commute.durationMinutes != null
+                ? `${query.data.commute.durationMinutes}분`
+                : label(query.data.commute.result || "확인 필요")}
+            </p>
           )}
           <ExcludePair
             candidateId={id}
@@ -1814,6 +2011,8 @@ function ResultDetail({
                       skill: "역량",
                       preference: "직무 선호",
                       region: "희망 근무지역",
+                      commute: "통근",
+                      environment: "근무 환경",
                     }[key]
                   }
                   : {value ?? "미평가"}
@@ -1937,7 +2136,7 @@ function useInheritedExclusions(run: Run) {
             query: { limit: 100 },
           }),
         ]);
-        if (rows.nextCursor)
+        if (rows.nextCursor || rows.possiblyTruncated)
           throw Error("이전 실행의 제외 사항을 모두 확인하지 못했습니다.");
         rows.items
           .filter((row) => row.isExcluded)
