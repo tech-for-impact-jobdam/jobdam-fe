@@ -1,5 +1,6 @@
 import "server-only";
 import { validProfileInput } from "./profile-input";
+import { matchingResponse } from "./matching-response";
 import { cookies } from "next/headers";
 import { beFetch, BeHttpError } from "../../lib/server/be-fetch";
 import { SESSION_COOKIE } from "../auth/senior-service";
@@ -193,12 +194,18 @@ export async function requestService(
       ].includes(operation)
         ? { timeoutMs: 45_000 }
         : {}),
+      ...(operation === "createMatchingRun" ? { timeoutMs: 120_000 } : {}),
       ...(entry.body ? { body: JSON.stringify(data.body) } : {}),
     });
     if (!(entry.statuses || [entry.status]).includes(response.status))
       throw Error("Unexpected service status");
     if (!entry.response) return { ok: true, data: null };
-    const result: unknown = await response.json();
+    const result = matchingResponse(
+      operation,
+      await response.json(),
+      Number(data.query?.limit || 100),
+      data.query?.recruitmentId,
+    );
     if (!valid(result, entry.response)) throw Error("Unexpected service shape");
     return { ok: true, data: project(result, entry.response) };
   } catch (error) {
@@ -213,6 +220,16 @@ export async function requestService(
         });
       }
       const specific: Record<string, string> = {
+        UNREVIEWED_RESULTS:
+          "확인하지 않은 가배정 결과가 있습니다. 전체 결과를 확인해 주세요.",
+        NO_APPROVABLE_RESULTS:
+          "승인할 배정 결과가 없습니다. 최신 결과를 확인해 주세요.",
+        NO_PENDING_APPROVAL:
+          "제안할 승인 배정이 없습니다. 최신 상태를 확인해 주세요.",
+        PARENT_RUN_NOT_COMPLETED:
+          "기준 실행이 아직 완료되지 않았습니다. 실행 상태를 다시 확인해 주세요.",
+        INVALID_PARENT_RUN:
+          "기준 실행을 확인해 주세요. 검사를 마친 뒤 가배정을 계산하고, 가배정 결과에서 재계산할 수 있습니다.",
         PROFILE_NOT_CREATED: "이름을 먼저 저장해 프로필을 만들어 주세요.",
         CONSENT_REQUIRED:
           "답변 원문을 저장하려면 인터뷰·AI 처리 동의를 먼저 확인해 주세요.",

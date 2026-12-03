@@ -135,6 +135,16 @@ export function LoadState({
   return null;
 }
 export const labels: Record<string, string> = {
+  CHECK: "필수조건 검사",
+  OPTIMIZE: "가배정 계산",
+  RECOMPUTE: "재계산",
+  QUEUED: "대기 중",
+  RUNNING: "계산 중",
+  FAILED: "실패",
+  FEASIBLE: "배치 가능",
+  REVIEW: "검토 필요",
+  INFEASIBLE: "배치 불가",
+  COMMUTE_OK: "통근 조건 충족",
   MONTHLY: "월급",
   HOURLY: "시급",
   PUBLIC_SERVICE: "노인공익활동사업",

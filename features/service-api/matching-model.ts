@@ -127,11 +127,15 @@ export function matchingRunInput(
     );
   if (operation === "RECOMPUTE" && run.operation === "CHECK")
     throw Error("가배정 계산 이후에 재계산할 수 있습니다.");
+  if (operation === "OPTIMIZE" && run.operation !== "CHECK")
+    throw Error("필수조건 검사 결과를 기준으로 계산해 주세요.");
+  if (run.status !== "COMPLETED")
+    throw Error("완료된 실행을 기준으로 계산해 주세요.");
   return {
     recruitmentId: run.recruitmentId,
     seniorIds: run.seniorIds,
     jobIds: run.jobIds,
     operation,
-    parentRunId: operation === "RECOMPUTE" ? run.runId : null,
+    parentRunId: run.runId,
   };
 }

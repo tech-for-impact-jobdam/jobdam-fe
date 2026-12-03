@@ -1,3 +1,4 @@
+import { matchingResponse } from "../features/service-api/matching-response.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -39,6 +40,7 @@ function harness(payload, status = 200, session = true) {
     TextEncoder,
     process: { env: { BE_BASE_URL: "https://example.test/api" } },
     require(name) {
+      if (name === "./matching-response") return { matchingResponse };
       if (name === "server-only") return {};
       if (name === "./profile-input") return validation;
       if (name === "next/headers")
@@ -152,7 +154,7 @@ const samples = {
   confirmMatchingResult: [
     {
       params: { runId, resultId: result.resultId },
-      body: {},
+
       idempotencyKey: key,
     },
     {
@@ -164,7 +166,7 @@ const samples = {
     },
   ],
   reviewMatchingRun: [
-    { params, body: {}, idempotencyKey: key },
+    { params, idempotencyKey: key },
     {
       runId,
       reviewed: true,
@@ -175,7 +177,7 @@ const samples = {
     201,
   ],
   approveMatchingRun: [
-    { params, body: {}, idempotencyKey: key },
+    { params, idempotencyKey: key },
     {
       runId,
       approved: true,
@@ -246,8 +248,7 @@ for (const [operation, [input, payload, status = 200]] of Object.entries(
     assert.equal(calls[0].path.split("?")[0], expected);
     if (input.body)
       assert.deepEqual(JSON.parse(calls[0].options.body), input.body);
-    if (input.idempotencyKey)
-      assert.equal(calls[0].options.headers["Idempotency-Key"], key);
+    assert.equal(calls[0].options.headers["Idempotency-Key"], undefined);
     assert.equal(
       JSON.stringify(answer).includes("never-send-to-browser"),
       false,
@@ -351,7 +352,7 @@ test("run creation accepts mock 201 and async 202 but malformed results fail clo
   ])
     assert.equal(
       (
-        await harness({ items: [], nextCursor: null }).request(operation, {
+        await harness({ items: [{}], nextCursor: null }).request(operation, {
           params,
         })
       ).ok,
@@ -396,7 +397,8 @@ test("review requires every assigned result and recompute restores exact run sel
 test("matching screen completes selection → check → optimize → confirm → review → approve → offer through its buttons", async () => {
   const exported = {},
     frames = new Map(),
-    calls = [];
+    calls = [],
+    targetQueries = [];
   let frame,
     urlRun = null,
     nextRun = 2000,
@@ -432,7 +434,53 @@ test("matching screen completes selection → check → optimize → confirm →
     },
   };
   function data(operation, input) {
-    if (operation === "matchingTargets") return fixtures.targets;
+    if (operation === "matchingTargets") {
+      const recruitments = [
+        {
+          id: "101",
+          code: "R-01",
+          name: "공공서비스 모집",
+          programType: "PUBLIC_SERVICE",
+        },
+        {
+          id: "102",
+          code: "R-02",
+          name: "역량활용 모집",
+          programType: "COMPETENCY",
+        },
+        {
+          id: "103",
+          code: "R-03",
+          name: "공동체 모집",
+          programType: "COMMUNITY",
+        },
+      ];
+      const selected = recruitments.find(
+        (r) => r.id === input.query?.recruitmentId,
+      );
+      targetQueries.push(input.query?.recruitmentId || null);
+      if (!selected)
+        return {
+          ...fixtures.targets,
+          recruitmentId: null,
+          programType: null,
+          recruitments,
+        };
+      return {
+        ...fixtures.targets,
+        recruitments,
+        recruitmentId: selected.id,
+        programType: selected.programType,
+        ...(selected.id === "101"
+          ? {}
+          : {
+              seniors: [],
+              jobs: [],
+              selectableSeniorCount: 0,
+              selectableJobCapacity: 0,
+            }),
+      };
+    }
     if (operation === "matchingRuns")
       return { items: [...runs.values()], nextCursor: null };
     if (operation === "matchingRun") return runs.get(input.params.runId);
@@ -484,7 +532,8 @@ test("matching screen completes selection → check → optimize → confirm →
         ...input.body,
         runId: id,
         status: "COMPLETED",
-        seniorCount: input.body.seniorIds.length,
+        seniorCount:
+          input.body.operation === "CHECK" ? input.body.seniorIds.length : 1,
         jobCount: input.body.jobIds.length,
         mock: true,
       };
@@ -640,6 +689,8 @@ test("matching screen completes selection → check → optimize → confirm →
       0,
     );
   }
+  assert.ok(targetQueries.includes("102"));
+  assert.ok(targetQueries.includes("103"));
   await click("TYPE_1");
   await click("전체선택", 0);
   await click("전체선택", 1);
@@ -820,4 +871,241 @@ test("feasibility rosters group people once, keep review reasons, and include pe
   assert.ok(groups.infeasible[0].reasons.includes("조건 확인"));
   assert.ok(groups.infeasible[1].reasons.includes("통근"));
   assert.equal(groups.infeasible[2].candidates.length, 0);
+});
+
+test("DB targets accept the deployed rootless response and retain recruitment/type/capacity data", async () => {
+  const payload = {
+    recruitments: [
+      {
+        id: "101",
+        code: "R-01",
+        name: "공공서비스 모집",
+        programType: "PUBLIC_SERVICE",
+      },
+    ],
+    seniors: [
+      {
+        id: "81",
+        name: "예시 시니어",
+        employeeNumber: null,
+        officialScore: null,
+        programType: "PUBLIC_SERVICE",
+        applicationStatus: "SELECTED",
+        selectable: true,
+      },
+      {
+        id: "82",
+        name: "대기 시니어",
+        employeeNumber: null,
+        officialScore: 0,
+        programType: "PUBLIC_SERVICE",
+        applicationStatus: "RECEIVED",
+        selectable: false,
+      },
+    ],
+    jobs: [
+      {
+        id: "31",
+        title: "도서 정리",
+        jobType: "TYPE_1",
+        programType: "PUBLIC_SERVICE",
+        status: "OPEN",
+        capacity: 3,
+        occupiedCount: 1,
+        remainingCapacity: 1,
+        selectable: true,
+      },
+    ],
+  };
+  const answer = await harness(payload).request("matchingTargets", {
+    query: { recruitmentId: "101" },
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.data.recruitmentId, "101");
+  assert.equal(answer.data.programType, "PUBLIC_SERVICE");
+  assert.equal(answer.data.selectableSeniorCount, 1);
+  assert.equal(answer.data.selectableJobCapacity, 1);
+  assert.equal(answer.data.jobs[0].jobNumber, null);
+  assert.equal(answer.data.jobs[0].capacity, 3);
+  const all = await harness({ ...payload, recruitments: [] }).request(
+    "matchingTargets",
+    {},
+  );
+  assert.equal(all.ok, true);
+  assert.equal(all.data.recruitmentId, null);
+});
+test("DB candidate nesting and recommendation details normalize without losing names, zero scores or commute", async () => {
+  const row = {
+    candidateId: "501",
+    runId: "15",
+    senior: { id: "81", name: "예시 시니어", employeeNumber: "S-81" },
+    job: { id: "31", title: "도서 정리" },
+    feasibility: "FEASIBLE",
+    fitScore: 0,
+    isExcluded: false,
+    exclusionReason: null,
+    exclusionNote: null,
+  };
+  const list = await harness({ items: [row], nextCursor: null }).request(
+    "matchingCandidates",
+    { params: { runId: "15" } },
+  );
+  assert.equal(list.ok, true, JSON.stringify(list));
+  assert.equal(list.data.items[0].seniorId, "81");
+  assert.equal(list.data.items[0].senior.name, "예시 시니어");
+  assert.equal(list.data.summary.feasibleSeniorCount, 1);
+  const detail = {
+    reasons: ["COMMUTE_OK"],
+    unmet: [],
+    toCheck: [],
+    commute: { result: "FEASIBLE", durationMinutes: 0 },
+    score: {
+      breakdown: { skill: 0, preference: 70, commute: 90, environment: 50 },
+    },
+  };
+  const answer = await harness({
+    ...row,
+    conditions: detail,
+    scoreBreakdown: detail,
+  }).request("matchingCandidate", {
+    params: { runId: "15", candidateId: "501" },
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.data.commute.durationMinutes, 0);
+  assert.deepEqual(Array.from(answer.data.detail.reasons), ["COMMUTE_OK"]);
+  const resultPayload = {
+    resultId: "701",
+    candidateId: "501",
+    runId: "15",
+    senior: row.senior,
+    job: row.job,
+    outcome: "ASSIGNED",
+    score: 0,
+    isReviewed: false,
+    scoreBreakdown: detail,
+    detail: { reasons: [], unmet: [], toCheck: [] },
+  };
+  const read = await harness(resultPayload).request("matchingResult", {
+    params: { runId: "15", resultId: "701" },
+  });
+  assert.equal(read.ok, true, JSON.stringify(read));
+  assert.equal(read.data.scoreBreakdown.skill, 0);
+  assert.equal(read.data.scoreBreakdown.commute, 90);
+});
+test("DB result and offer summaries derive from retrieved rows; a full limit never masquerades as a complete list", async () => {
+  const raw = {
+    items: [
+      {
+        resultId: "701",
+        senior: { id: "81", name: "예시 시니어" },
+        job: { id: "31", title: "도서 정리" },
+        outcome: "ASSIGNED",
+        score: 85.2,
+        isReviewed: false,
+        detail: {},
+      },
+    ],
+    nextCursor: null,
+  };
+  const answer = await harness(raw).request("matchingResults", {
+    params: { runId: "15" },
+  });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.data.summary.assigned, 1);
+  assert.equal(answer.data.summaryDerived, true);
+  assert.deepEqual(Array.from(answer.data.summary.jobTotals), []);
+  const limited = await harness(raw).request("matchingResults", {
+    params: { runId: "15" },
+    query: { limit: 1 },
+  });
+  assert.equal(limited.data.possiblyTruncated, true);
+  const offers = await harness({
+    items: [
+      {
+        assignmentId: "901",
+        senior: raw.items[0].senior,
+        job: raw.items[0].job,
+        status: "REJECTED",
+        responseDeadline: null,
+        rejectReason: "OTHER",
+        rejectReasonNote: "일정 변경",
+      },
+    ],
+    nextCursor: null,
+  }).request("matchingOffers", { params: { runId: "15" } });
+  assert.equal(offers.ok, true, JSON.stringify(offers));
+  assert.equal(offers.data.summary.rejected, 1);
+  assert.equal(offers.data.items[0].rejectReasonNote, "일정 변경");
+});
+test("DB numeric response IDs normalize and confirmation/review/approval send no body or idempotency requirement", async () => {
+  const run = await harness({
+    items: [
+      {
+        id: "16",
+        organizationId: 2,
+        orgStaffId: 3,
+        recruitmentId: "101",
+        operation: "OPTIMIZE",
+        parentRunId: "15",
+        status: "COMPLETED",
+        seniorCount: 1,
+        jobCount: 1,
+      },
+    ],
+    nextCursor: null,
+  }).request("matchingRuns", {});
+  assert.equal(run.ok, true, JSON.stringify(run));
+  assert.equal(run.data.items[0].runId, "16");
+  assert.equal(run.data.items[0].organizationId, undefined);
+  for (const operation of [
+    "confirmMatchingResult",
+    "reviewMatchingRun",
+    "approveMatchingRun",
+  ]) {
+    const [, original] = samples[operation];
+    const payload = { ...original, runId: 16 };
+    if (operation === "confirmMatchingResult") payload.resultId = 701;
+    const h = harness(payload),
+      answer = await h.request(operation, {
+        params:
+          operation === "confirmMatchingResult"
+            ? { runId: "16", resultId: "701" }
+            : { runId: "16" },
+      });
+    assert.equal(answer.ok, true, operation + JSON.stringify(answer));
+    assert.equal(answer.data.runId, "16");
+    assert.equal(h.calls[0].options.body, undefined);
+    assert.equal(h.calls[0].options.headers["Idempotency-Key"], undefined);
+  }
+  assert.equal(
+    matchingRunInput(fixtures.run, "OPTIMIZE").parentRunId,
+    fixtures.run.runId,
+  );
+});
+
+test("DB create response retains protected targets and normalizes engine numeric ID arrays", async () => {
+  const payload = {
+    runId: "15",
+    parentRunId: null,
+    recruitmentId: "101",
+    operation: "CHECK",
+    status: "COMPLETED",
+    seniorCount: 2,
+    jobCount: 1,
+    protectedSeniorCount: 1,
+    protectedSeniorIds: [20],
+    eligibleSeniorIds: [12, 15],
+    availableJobIds: [31],
+    candidateCount: 2,
+    resultCount: 0,
+  };
+  const answer = await harness(payload, 201).request(
+    "createMatchingRun",
+    samples.createMatchingRun[0],
+  );
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.deepEqual(Array.from(answer.data.protectedSeniorIds), ["20"]);
+  assert.deepEqual(Array.from(answer.data.eligibleSeniorIds), ["12", "15"]);
+  assert.deepEqual(Array.from(answer.data.availableJobIds), ["31"]);
+  assert.equal(answer.data.seniorCount, 2);
 });

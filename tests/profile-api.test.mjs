@@ -1,3 +1,4 @@
+import { matchingResponse } from "../features/service-api/matching-response.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -262,6 +263,7 @@ function serviceHarness(payload, status = 200) {
       },
     },
     require(name) {
+      if (name === "./matching-response") return { matchingResponse };
       if (name === "server-only") return {};
       if (name === "./profile-input") return { validProfileInput };
       if (name === "next/headers")

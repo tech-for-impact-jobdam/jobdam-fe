@@ -1,7 +1,7 @@
-// Temporary BE matching contract, verified against PR #24 and its implementation.
+// DB matching boundary contract, verified against the 2026-12-04 run API.
 export type MatchingInputs = {
   matchingTargets: {
-    query?: { recruitmentId?: string; limit?: number };
+    query?: { recruitmentId?: string };
     idempotencyKey?: string;
   };
   createMatchingRun: {
@@ -12,16 +12,16 @@ export type MatchingInputs = {
       operation: "CHECK" | "OPTIMIZE" | "RECOMPUTE";
       parentRunId: string | null;
     };
-    idempotencyKey: string;
+    idempotencyKey?: string;
   };
   matchingRuns: {
-    query?: { q?: string; limit?: number; cursor?: string };
+    query?: { limit?: number };
     idempotencyKey?: string;
   };
   matchingRun: { params: { runId: string }; idempotencyKey?: string };
   matchingCandidates: {
     params: { runId: string };
-    query?: { q?: string; limit?: number; cursor?: string };
+    query?: { q?: string; limit?: number };
     idempotencyKey?: string;
   };
   matchingCandidate: {
@@ -42,11 +42,11 @@ export type MatchingInputs = {
         | null;
       exclusionNote: string | null;
     };
-    idempotencyKey: string;
+    idempotencyKey?: string;
   };
   matchingResults: {
     params: { runId: string };
-    query?: { q?: string; limit?: number; cursor?: string };
+    query?: { q?: string; limit?: number };
     idempotencyKey?: string;
   };
   matchingResult: {
@@ -55,34 +55,40 @@ export type MatchingInputs = {
   };
   confirmMatchingResult: {
     params: { runId: string; resultId: string };
-    body: Record<string, never>;
-    idempotencyKey: string;
+    body?: never;
+    idempotencyKey?: string;
   };
   reviewMatchingRun: {
     params: { runId: string };
-    body: Record<string, never>;
-    idempotencyKey: string;
+    body?: never;
+    idempotencyKey?: string;
   };
   approveMatchingRun: {
     params: { runId: string };
-    body: Record<string, never>;
-    idempotencyKey: string;
+    body?: never;
+    idempotencyKey?: string;
   };
   sendMatchingOffers: {
     params: { runId: string };
     body: { responseDeadline: string; proposalNote: string | null };
-    idempotencyKey: string;
+    idempotencyKey?: string;
   };
   matchingOffers: {
     params: { runId: string };
-    query?: { q?: string; limit?: number; cursor?: string };
+    query?: { q?: string; limit?: number };
     idempotencyKey?: string;
   };
 };
 export type MatchingData = {
   matchingTargets: {
-    recruitmentId: string;
-    programType: string;
+    recruitmentId: string | null;
+    programType: string | null;
+    recruitments?: Array<{
+      id: string;
+      code: string;
+      name: string;
+      programType: string;
+    }>;
     selectableSeniorCount: number;
     selectableJobCapacity: number;
     seniors: Array<{
@@ -90,13 +96,19 @@ export type MatchingData = {
       name: string;
       employeeNumber: string | null;
       officialScore: number | null;
+      programType?: string | null;
       selectable: boolean;
     }>;
     jobs: Array<{
       id: string;
-      jobNumber: string;
+      jobNumber: string | null;
+      capacity?: number;
+      occupiedCount?: number;
+      status?: string;
+      jobType?: string | null;
       title: string;
       remainingCapacity: number;
+      programType?: string | null;
       selectable: boolean;
     }>;
     nextSeniorCursor: string | null;
@@ -110,6 +122,12 @@ export type MatchingData = {
     status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
     seniorCount: number;
     jobCount: number;
+    protectedSeniorCount?: number;
+    protectedSeniorIds?: string[];
+    eligibleSeniorIds?: string[];
+    availableJobIds?: string[];
+    candidateCount?: number;
+    resultCount?: number;
     seniorIds?: Array<string>;
     jobIds?: Array<string>;
     createdAt?: string;
@@ -125,6 +143,12 @@ export type MatchingData = {
       status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
       seniorCount: number;
       jobCount: number;
+      protectedSeniorCount?: number;
+      protectedSeniorIds?: string[];
+      eligibleSeniorIds?: string[];
+      availableJobIds?: string[];
+      candidateCount?: number;
+      resultCount?: number;
       seniorIds?: Array<string>;
       jobIds?: Array<string>;
       createdAt?: string;
@@ -141,6 +165,12 @@ export type MatchingData = {
     status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
     seniorCount: number;
     jobCount: number;
+    protectedSeniorCount?: number;
+    protectedSeniorIds?: string[];
+    eligibleSeniorIds?: string[];
+    availableJobIds?: string[];
+    candidateCount?: number;
+    resultCount?: number;
     seniorIds?: Array<string>;
     jobIds?: Array<string>;
     createdAt?: string;
@@ -153,6 +183,8 @@ export type MatchingData = {
       runId: string;
       seniorId: string;
       jobId: string;
+      senior?: { id: string; name: string; employeeNumber?: string | null };
+      job?: { id: string; title: string };
       feasibility: "FEASIBLE" | "REVIEW" | "INFEASIBLE";
       fitScore?: number | null;
       isExcluded: boolean;
@@ -171,12 +203,14 @@ export type MatchingData = {
         toCheck?: Array<string>;
       };
       commute?: {
+        result?: string;
         durationMinutes?: number | null;
         routeMode?: string | null;
       } | null;
       mock?: boolean;
     }>;
     nextCursor: string | null;
+    possiblyTruncated?: boolean;
     summary: {
       feasibleSeniorCount: number;
       infeasibleSeniorCount: number;
@@ -189,6 +223,8 @@ export type MatchingData = {
     runId: string;
     seniorId: string;
     jobId: string;
+    senior?: { id: string; name: string; employeeNumber?: string | null };
+    job?: { id: string; title: string };
     feasibility: "FEASIBLE" | "REVIEW" | "INFEASIBLE";
     fitScore?: number | null;
     isExcluded: boolean;
@@ -207,6 +243,7 @@ export type MatchingData = {
       toCheck?: Array<string>;
     };
     commute?: {
+      result?: string;
       durationMinutes?: number | null;
       routeMode?: string | null;
     } | null;
@@ -229,6 +266,7 @@ export type MatchingData = {
     mock?: boolean;
   };
   matchingResults: {
+    summaryDerived?: boolean;
     items: Array<{
       resultId: string;
       candidateId?: string | null;
@@ -247,10 +285,13 @@ export type MatchingData = {
         skill?: number | null;
         preference?: number | null;
         region?: number | null;
+        commute?: number | null;
+        environment?: number | null;
       };
       mock?: boolean;
     }>;
     nextCursor: string | null;
+    possiblyTruncated?: boolean;
     summary: {
       assigned: number;
       unassigned: number;
@@ -281,6 +322,8 @@ export type MatchingData = {
       skill?: number | null;
       preference?: number | null;
       region?: number | null;
+      commute?: number | null;
+      environment?: number | null;
     };
     mock?: boolean;
   };
@@ -322,8 +365,10 @@ export type MatchingData = {
         "PENDING_APPROVAL" | "PROPOSED" | "ACCEPTED" | "REJECTED" | "CANCELED";
       responseDeadline: string | null;
       rejectReason: string | null;
+      rejectReasonNote?: string | null;
     }>;
     nextCursor: string | null;
+    possiblyTruncated?: boolean;
     summary: {
       total: number;
       pendingApproval: number;

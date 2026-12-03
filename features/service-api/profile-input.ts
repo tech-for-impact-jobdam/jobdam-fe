@@ -8,8 +8,8 @@ export function validProfileInput(
   if (!input) return true;
   if (
     operation === "createMatchingRun" &&
-    input.operation === "RECOMPUTE" &&
-    !input.parentRunId
+    ((input.operation !== "CHECK" && !input.parentRunId) ||
+      (input.operation === "CHECK" && input.parentRunId != null))
   )
     return false;
   if (operation === "patchMatchingCandidate") {
