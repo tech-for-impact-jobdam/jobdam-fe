@@ -9,7 +9,7 @@ export const BUSINESS_ROUTES = {
   "BUS-SETTINGS": "/business/settings",
 };
 export const BUSINESS_TITLES = {
-  "BUS-01": "공개 인재풀",
+  "BUS-01": "공개 인력풀",
   "BUS-02": "인재 프로필 상세",
   "BUS-03": "고용 문의·지원사업 안내",
   "BUS-LOGIN": "민간 수요처 로그인",
@@ -215,7 +215,7 @@ export function createBusinessScreens(ctx) {
           intro(
             "공개되지 않은 프로필입니다.",
             "공개 동의가 철회되었거나 더 이상 열람할 수 없습니다.",
-          ) + go("공개 인재풀로", "BUS-01")
+          ) + go("공개 인력풀로", "BUS-01")
         );
       return (
         intro("공개 인재 " + esc(p.id)) +
@@ -650,7 +650,7 @@ export function createBusinessScreens(ctx) {
       (id === "BUS-SETTINGS" && !member())
     )
       return authFrame(id === "BUS-SETTINGS" ? "BUS-LOGIN" : id, html);
-    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인재풀", "BUS-01", "quiet")} ${action("문의", "generalInquiry", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
+    return `<div class="screen desktop public" data-screen="${id}"><header class="app-head"><a class="brand" href="/business" data-go="BUS-01">JOB담</a><nav aria-label="민간 수요처 메뉴">${go("공개 인력풀", "BUS-01", "quiet")} ${action("문의", "generalInquiry", "quiet")} ${go(member() ? "계정·동의 설정" : "로그인", member() ? "BUS-SETTINGS" : "BUS-LOGIN", "quiet")}</nav></header><main class="screen-body" id="org-content">${html}</main></div>`;
   }
   return {
     content,

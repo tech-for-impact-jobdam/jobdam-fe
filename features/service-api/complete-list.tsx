@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { service, ServiceError } from "./client";
 import { collectCursorPages } from "./cursor-pages";
@@ -9,11 +9,13 @@ type Operation = "orgSeniors" | "orgJobs";
 export function useCompleteList<K extends Operation>(
   operation: K,
   query: ServiceInputs[K]["query"],
+  revision = 0,
 ) {
   const router = useRouter(),
     key = JSON.stringify(query || {});
   const [version, setVersion] = useState(0),
     [page, setPage] = useState(1);
+  const previousKey = useRef(key);
   const [state, setState] = useState<{
     key: string;
     items: ServiceData[K]["items"] | null;
@@ -23,7 +25,8 @@ export function useCompleteList<K extends Operation>(
     let active = true;
     Promise.resolve().then(() => {
       if (active) {
-        setPage(1);
+        if (previousKey.current !== key) setPage(1);
+        previousKey.current = key;
         setState({ key, items: null, error: "" });
       }
     });
@@ -60,11 +63,12 @@ export function useCompleteList<K extends Operation>(
     return () => {
       active = false;
     };
-  }, [operation, key, version, router]);
+  }, [operation, key, version, revision, router]);
   const items = state.key === key ? state.items : null;
   const total = items?.length ?? 0,
     current = Math.min(page, Math.max(1, Math.ceil(total / 10)));
   return {
+    allItems: items,
     data: items
       ? {
           items: items.slice(

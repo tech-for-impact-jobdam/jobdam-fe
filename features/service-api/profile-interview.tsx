@@ -130,7 +130,7 @@ function InterviewForm({
     ...(!profile.basicInfo.name
       ? [{ kind: "basic" as const, code: "name" }]
       : []),
-    ...(["birthDate", "address", "programType"] as const)
+    ...(["birthDate", "address"] as const)
       .filter((k) => all || profile.completeness.missingBasicInfo.includes(k))
       .map((code) => ({ kind: "basic" as const, code })),
     ...interview.speakingQuestions

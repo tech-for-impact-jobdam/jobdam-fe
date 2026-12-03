@@ -2,11 +2,12 @@ import type { ProfileData } from "./profile-contracts";
 type Completion = ProfileData["seniorProfile"]["completeness"];
 type Fields = ProfileData["profileQuestions"]["fields"];
 export function needsExperienceOnly(value: Completion): boolean {
+  // Program type is now assigned by the institution, not an interview question.
   return (
     !value.isComplete &&
-    value.missingBasicInfo.length === 0 &&
-    value.missingFields.length === 1 &&
-    value.missingFields[0] === "COMPETENCY"
+    value.missingBasicInfo.every((code) => code === "programType") &&
+    value.missingFields.every((code) => code === "COMPETENCY") &&
+    (value.missingFields.length > 0 || value.missingBasicInfo.length > 0)
   );
 }
 // Same denominator as BE completeness: three basic values plus required fields

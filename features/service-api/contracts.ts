@@ -1,5 +1,9 @@
 // Generated from the public Dev Swagger, 2026-11-28. No user data.
 type CoreServiceInputs = {
+  connectOrgSeniors: {
+    params?: Record<string, never>;
+    query?: Record<string, never>;
+  };
   seniorJobs: {
     params?: Record<string, never>;
     query?: { interestOnly?: boolean; limit?: number; cursor?: string };
@@ -250,6 +254,16 @@ type CoreServiceInputs = {
   };
 };
 type CoreServiceData = {
+  connectOrgSeniors: {
+    connected: boolean;
+    updatedCount: number;
+    participationTypeCounts: Record<"TYPE_1" | "TYPE_2" | "TYPE_3", number>;
+    programTypeCounts: Record<
+      "PUBLIC_SERVICE" | "COMPETENCY" | "COMMUNITY",
+      number
+    >;
+    scoreSummary: { min: number; max: number; average: number } | null;
+  };
   seniorJobs: {
     items: Array<{
       id: string;
@@ -496,6 +510,7 @@ type CoreServiceData = {
         name: string;
         participationType: "TYPE_1" | "TYPE_2" | "TYPE_3" | null | null;
         section: "ADMIN";
+        seniorSelection?: number | null;
         programType:
           "PUBLIC_SERVICE" | "COMPETENCY" | "COMMUNITY" | null | null;
         applicationStatus:

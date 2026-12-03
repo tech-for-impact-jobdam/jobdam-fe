@@ -20,7 +20,9 @@ import {
   pay,
 } from "./client";
 import { useCursor, Pager, ConsentEvents } from "./senior";
+import { seniorPoolCounts, jobPoolCounts } from "./pool-counts";
 import { useCompleteList } from "./complete-list";
+import { InstitutionConnection } from "./institution-connection";
 import type { ServiceData, ServiceInputs } from "./contracts";
 
 export function ApiDesktop() {
@@ -71,7 +73,7 @@ export function ApiDesktop() {
 function DesktopShell({ path, business }: { path: string; business: boolean }) {
   const links = business
     ? [
-        ["/business", "공개 인재풀"],
+        ["/business", "공개 인력풀"],
         ["/business/inquiry", "문의"],
         ["/business/settings", "계정·동의 설정"],
       ]
@@ -465,8 +467,9 @@ function TalentList() {
     [filter, setFilter] = useState("");
   return (
     <>
-      <h2>공개 인재풀</h2>
+      <h2>공개 인력풀</h2>
       <form
+        className="talent-search"
         onSubmit={(event) => {
           event.preventDefault();
           setFilter(text);
@@ -777,12 +780,19 @@ function InquiryTalent({ id }: { id: string }) {
   );
 }
 function OrgSeniors() {
+  const [revision, setRevision] = useState(0);
   const [filter, setFilter] = useState<ServiceInputs["orgSeniors"]["query"]>({
     limit: 10,
   });
   return (
     <>
       <h2>시니어 인력풀</h2>
+      <div className="pool-actions">
+        <InstitutionConnection
+          onSaved={() => setRevision((value) => value + 1)}
+        />
+        <PoolSummary operation="orgSeniors" revision={revision} />
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -832,7 +842,11 @@ function OrgSeniors() {
         </div>
         <button className="button">시니어 조회</button>
       </form>
-      <SeniorsPage key={JSON.stringify(filter)} filter={filter} />
+      <SeniorsPage
+        key={JSON.stringify(filter)}
+        filter={filter}
+        revision={revision}
+      />
     </>
   );
 }
@@ -869,10 +883,12 @@ function Select({
 }
 function SeniorsPage({
   filter,
+  revision = 0,
 }: {
   filter: ServiceInputs["orgSeniors"]["query"];
+  revision?: number;
 }) {
-  const q = useCompleteList("orgSeniors", filter);
+  const q = useCompleteList("orgSeniors", filter, revision);
   return (
     <>
       <LoadState {...q} retry={q.refresh} />
@@ -1061,6 +1077,10 @@ function Selection({
       <h3>{data.name}</h3>
       <p>참여 가능 유형: {label(data.participationType)}</p>
       <p>사업 유형: {label(data.programType)}</p>
+      <p>
+        선발 점수:{" "}
+        {data.seniorSelection == null ? "미등록" : `${data.seniorSelection}점`}
+      </p>
       <Select
         name="applicationStatus"
         title="현재 신청 상태"
@@ -1400,9 +1420,12 @@ function OrgJobs() {
   return (
     <>
       <h2>일자리풀</h2>
-      <Link className="button primary" href="/org/jobs/new">
-        새 일자리 등록
-      </Link>
+      <div className="pool-actions">
+        <Link className="button primary" href="/org/jobs/new">
+          새 일자리 등록
+        </Link>
+        <PoolSummary operation="orgJobs" />
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1992,5 +2015,48 @@ function Input({
       {title}
       <input name={name} type={type} defaultValue={value} {...props} />
     </label>
+  );
+}
+
+function PoolSummary({
+  operation,
+  revision = 0,
+}: {
+  operation: "orgSeniors" | "orgJobs";
+  revision?: number;
+}) {
+  const query = useCompleteList(operation, {}, revision);
+  if (!query.allItems)
+    return (
+      <LoadState
+        loading={query.loading}
+        error={query.error}
+        retry={query.refresh}
+      />
+    );
+  const counts =
+    operation === "orgSeniors"
+      ? seniorPoolCounts(query.allItems as ServiceData["orgSeniors"]["items"])
+      : jobPoolCounts(query.allItems as ServiceData["orgJobs"]["items"]);
+  const unit = operation === "orgSeniors" ? "명" : "개";
+  return (
+    <dl
+      className="pool-summary"
+      aria-label={
+        operation === "orgSeniors"
+          ? "전체 시니어 인력풀 현황"
+          : "전체 일자리풀 현황"
+      }
+    >
+      {counts.map(([title, count]) => (
+        <div key={title}>
+          <dt>{title}</dt>
+          <dd>
+            {count.toLocaleString("ko-KR")}
+            {unit}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
