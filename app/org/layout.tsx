@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { DesktopApiBoundary } from "@/features/service-api/desktop-boundary";
 import "@/features/org-workspace/org-workspace.css";
+import "@/features/org-workspace/workspace-design.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "JOB담 기관 업무 공간" };

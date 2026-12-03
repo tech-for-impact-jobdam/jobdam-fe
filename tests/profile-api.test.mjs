@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { collectCursorPages } from "../features/service-api/cursor-pages.ts";
+import {
+  seniorPoolCounts,
+  jobPoolCounts,
+} from "../features/service-api/pool-counts.ts";
 import { schedule } from "../features/service-api/job-format.ts";
 import { toggleOption } from "../features/senior/questions.ts";
 const metadata = JSON.parse(
@@ -607,6 +611,18 @@ test("saved required answers lead to experience only when competency is the sole
   };
   assert.equal(needsExperienceOnly(value), true);
   assert.equal(needsExperienceOnly({ ...value, percent: 90 }), true);
+  assert.equal(
+    needsExperienceOnly({ ...value, missingBasicInfo: ["programType"] }),
+    true,
+  );
+  assert.equal(
+    needsExperienceOnly({
+      ...value,
+      missingBasicInfo: ["programType"],
+      missingFields: [],
+    }),
+    true,
+  );
   assert.equal(
     needsExperienceOnly({ ...value, missingBasicInfo: ["address"] }),
     false,
@@ -1789,4 +1805,229 @@ test("cursor page counting rejects repeated cursors and stops after cancellation
   );
   assert.equal(result, null);
   assert.equal(reads, 1);
+});
+
+test("institution connection handles empty cohorts and ADMIN score supports older deployments", async () => {
+  const payload = {
+    connected: true,
+    updatedCount: 0,
+    participationTypeCounts: { TYPE_1: 0, TYPE_2: 0, TYPE_3: 0 },
+    programTypeCounts: { PUBLIC_SERVICE: 0, COMPETENCY: 0, COMMUNITY: 0 },
+    scoreSummary: null,
+  };
+  const h = serviceHarness(payload);
+  assert.equal(h.catalog.connectOrgSeniors.path, "/v1/org/seniors/connect");
+  assert.equal(h.catalog.connectOrgSeniors.method, "POST");
+  assert.equal(h.catalog.connectOrgSeniors.public, false);
+  assert.equal(h.catalog.connectOrgSeniors.body, null);
+  const result = await h.request("connectOrgSeniors", {});
+  assert.equal(result.ok, true);
+  assert.deepEqual(plain(result.data), payload);
+  const schema = h.catalog.orgSenior.response.oneOf.find(
+    (v) => v.properties?.section?.enum?.[0] === "ADMIN",
+  );
+  const admin = responseFixture(schema);
+  for (const score of [undefined, null, 0, 100]) {
+    if (score === undefined) delete admin.seniorSelection;
+    else admin.seniorSelection = score;
+    const read = await serviceHarness(admin).request("orgSenior", {
+      params: { seniorId: "123" },
+      query: { section: "ADMIN" },
+    });
+    assert.equal(read.ok, true);
+    assert.equal(read.data.seniorSelection, score);
+  }
+});
+
+test("pool totals count all rows and keep profile/type buckets disjoint", () => {
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    profileState: index === 0 ? "INCOMPLETE" : "COMPLETE",
+    participationType: index < 13 ? null : "TYPE_1",
+  }));
+  rows[0].participationType = "TYPE_2";
+  assert.deepEqual(seniorPoolCounts(rows), [
+    ["전체", 1001],
+    ["작성 중", 1],
+    ["미지정", 12],
+    ["지정 완료", 988],
+  ]);
+  assert.deepEqual(
+    jobPoolCounts([
+      { jobType: "TYPE_1", capacity: 750 },
+      { jobType: "TYPE_3", status: "CLOSED" },
+      { jobType: null },
+    ]),
+    [
+      ["전체 일자리", 3],
+      ["1유형", 1],
+      ["2유형", 0],
+      ["3유형", 1],
+    ],
+  );
+  assert.equal(
+    seniorPoolCounts([]).every(([, n]) => n === 0),
+    true,
+  );
+});
+
+test("institution connection requires confirmation, refreshes only on success and reports the actual count", async () => {
+  const exports = {},
+    states = [],
+    refs = [];
+  let cursor = 0,
+    refCursor = 0,
+    calls = 0,
+    refreshed = 0,
+    opened = false,
+    focused = false;
+  let response = { connected: true, updatedCount: 0 };
+  const mutation = {
+    pending: false,
+    message: "",
+    setMessage(value) {
+      this.message = value;
+    },
+    async run(work) {
+      try {
+        await work();
+      } catch (error) {
+        this.message = error.message;
+      }
+    },
+  };
+  const element = (type, props) => ({ type, props });
+  vm.runInNewContext(
+    ts.transpileModule(
+      readFileSync(
+        new URL(
+          "../features/service-api/institution-connection.tsx",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          jsx: ts.JsxEmit.ReactJSX,
+          esModuleInterop: true,
+        },
+      },
+    ).outputText,
+    {
+      exports,
+      require(name) {
+        if (name === "react/jsx-runtime")
+          return { jsx: element, jsxs: element };
+        if (name === "react")
+          return {
+            useRef() {
+              const n = refCursor++;
+              return (refs[n] ||= { current: null });
+            },
+            useState(value) {
+              const n = cursor++;
+              if (!(n in states)) states[n] = value;
+              return [
+                states[n],
+                (next) => {
+                  states[n] = next;
+                },
+              ];
+            },
+          };
+        if (name === "./client")
+          return {
+            useMutation: () => mutation,
+            service: async (operation, input) => {
+              calls++;
+              assert.equal(operation, "connectOrgSeniors");
+              assert.deepEqual(plain(input), {});
+              if (response instanceof Error) throw response;
+              return response;
+            },
+          };
+        throw Error(name);
+      },
+    },
+  );
+  function render() {
+    cursor = 0;
+    refCursor = 0;
+    const tree = exports.InstitutionConnection({ onSaved: () => refreshed++ });
+    const nodes = [];
+    function visit(node) {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) return node.forEach(visit);
+      nodes.push(node);
+      visit(node.props?.children);
+    }
+    visit(tree);
+    const dialog = nodes.find((n) => n.type === "dialog");
+    dialog.props.ref.current = {
+      showModal() {
+        opened = true;
+      },
+      close() {
+        opened = false;
+        dialog.props.onClose();
+      },
+    };
+    const trigger = nodes.find((n) => n.type === "button");
+    trigger.props.ref.current = {
+      focus() {
+        focused = true;
+      },
+    };
+    return { nodes, dialog, trigger };
+  }
+  let ui = render();
+  ui.trigger.props.onClick();
+  assert.equal(opened, true);
+  assert.equal(calls, 0);
+  ui.nodes
+    .find((n) => n.type === "button" && n.props.children === "취소")
+    .props.onClick();
+  assert.equal(opened, false);
+  assert.equal(calls, 0);
+  assert.equal(focused, true);
+  ui = render();
+  ui.trigger.props.onClick();
+  await ui.nodes
+    .find((n) => n.type === "button" && n.props.children === "전체 정보 연결")
+    .props.onClick();
+  ui = render();
+  assert.equal(refreshed, 1);
+  assert.equal(calls, 1);
+  assert.equal(
+    ui.nodes.some(
+      (n) =>
+        n.type === "p" &&
+        n.props.children === "0명의 시니어 정보를 갱신했습니다.",
+    ),
+    true,
+  );
+  ui.nodes
+    .find((n) => n.type === "button" && n.props.children === "확인")
+    .props.onClick();
+  response = new Error("서버 오류");
+  ui = render();
+  ui.trigger.props.onClick();
+  await ui.nodes
+    .find((n) => n.type === "button" && n.props.children === "전체 정보 연결")
+    .props.onClick();
+  ui = render();
+  assert.equal(refreshed, 1);
+  assert.equal(
+    ui.nodes.some(
+      (n) => n.props?.role === "alert" && n.props.children === "서버 오류",
+    ),
+    true,
+  );
+  assert.equal(
+    ui.nodes.some(
+      (n) => n.type === "h3" && n.props.children === "기관 정보 연결 완료",
+    ),
+    false,
+  );
 });

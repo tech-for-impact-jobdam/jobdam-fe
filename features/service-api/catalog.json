@@ -1723,6 +1723,10 @@
             "eligibilityStatus": {
               "type": "string",
               "enum": ["UNCHECKED", "ELIGIBLE", "INELIGIBLE"]
+            },
+            "seniorSelection": {
+              "type": "integer",
+              "nullable": true
             }
           },
           "required": [
@@ -7040,5 +7044,102 @@
       "required": ["items", "nextCursor", "summary"]
     },
     "idempotent": false
+  },
+  "connectOrgSeniors": {
+    "method": "POST",
+    "path": "/v1/org/seniors/connect",
+    "role": "org",
+    "public": false,
+    "status": 200,
+    "body": null,
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connected": {
+          "type": "boolean"
+        },
+        "updatedCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "participationTypeCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "TYPE_1": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "TYPE_2": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "TYPE_3": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["TYPE_1", "TYPE_2", "TYPE_3"]
+        },
+        "programTypeCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "PUBLIC_SERVICE": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "COMPETENCY": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "COMMUNITY": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["PUBLIC_SERVICE", "COMPETENCY", "COMMUNITY"]
+        },
+        "scoreSummary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "average": {
+              "type": "number"
+            }
+          },
+          "required": ["min", "max", "average"],
+          "nullable": true
+        }
+      },
+      "required": [
+        "connected",
+        "updatedCount",
+        "participationTypeCounts",
+        "programTypeCounts",
+        "scoreSummary"
+      ]
+    }
   }
 }
