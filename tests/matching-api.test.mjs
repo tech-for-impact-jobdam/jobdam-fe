@@ -400,7 +400,7 @@ test("matching screen completes selection → check → optimize → confirm →
     calls = [],
     targetQueries = [];
   let frame,
-    urlRun = null,
+    url = new URL("https://example.test/org/matching"),
     nextRun = 2000,
     pendingEffects = [];
   const runs = new Map();
@@ -437,6 +437,12 @@ test("matching screen completes selection → check → optimize → confirm →
     if (operation === "matchingTargets") {
       const recruitments = [
         {
+          id: "103",
+          code: "R-03",
+          name: "공동체 모집",
+          programType: "COMMUNITY",
+        },
+        {
           id: "101",
           code: "R-01",
           name: "공공서비스 모집",
@@ -447,12 +453,6 @@ test("matching screen completes selection → check → optimize → confirm →
           code: "R-02",
           name: "역량활용 모집",
           programType: "COMPETENCY",
-        },
-        {
-          id: "103",
-          code: "R-03",
-          name: "공동체 모집",
-          programType: "COMMUNITY",
         },
       ];
       const selected = recruitments.find(
@@ -558,8 +558,11 @@ test("matching screen completes selection → check → optimize → confirm →
     return data(operation, input);
   }
   const router = {
-    replace(url) {
-      urlRun = new URL(url, "https://example.test").searchParams.get("runId");
+    replace(path) {
+      const next = new URL(path, url);
+      if (url.searchParams.has("runId") && !next.searchParams.has("runId"))
+        frames.clear();
+      url = next;
     },
   };
   vm.runInNewContext(compile(read("../features/service-api/matching.tsx")), {
@@ -577,7 +580,7 @@ test("matching screen completes selection → check → optimize → confirm →
       if (name === "next/navigation")
         return {
           useRouter: () => router,
-          useSearchParams: () => ({ get: () => urlRun }),
+          useSearchParams: () => url.searchParams,
         };
       if (name === "./matching-model")
         return {
@@ -656,6 +659,26 @@ test("matching screen completes selection → check → optimize → confirm →
     await button.props.onClick();
     await settle();
   }
+  async function selectRecentRun(value) {
+    const select = tree.find(
+      (node) => node?.type === "select" && text(node).includes("새 대상 선택"),
+    );
+    assert.ok(select, "recent run selector");
+    select.props.onChange({ target: { value } });
+    await settle();
+  }
+  function assertTypeOneSetup() {
+    assert.equal(url.searchParams.get("runId"), null);
+    assert.ok(
+      tree.some(
+        (node) =>
+          node?.type === "button" &&
+          text(node) === "TYPE_1" &&
+          node.props["aria-pressed"],
+      ),
+    );
+    assert.equal(targetQueries.at(-1), "101");
+  }
   for (const type of ["TYPE_2", "TYPE_3"]) {
     await click(type);
     assert.ok(
@@ -700,6 +723,14 @@ test("matching screen completes selection → check → optimize → confirm →
       .operation,
     "CHECK",
   );
+  const checkRun = url.searchParams.get("runId");
+  assert.ok(checkRun);
+  await selectRecentRun("");
+  assertTypeOneSetup();
+  await selectRecentRun(checkRun);
+  await click("대상 다시 선택");
+  assertTypeOneSetup();
+  await selectRecentRun(checkRun);
   assert.ok(
     tree.some(
       (node) => node?.type === "h3" && text(node) === "배치 가능 인원 명단",

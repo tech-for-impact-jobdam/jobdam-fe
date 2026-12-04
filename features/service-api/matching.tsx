@@ -45,7 +45,13 @@ export function ApiMatching() {
             overview={targets.data}
           />
         ) : (
-          <RecruitmentTargets overview={targets.data} />
+          <RecruitmentTargets
+            overview={targets.data}
+            initialRecruitmentId={search.get("recruitmentId") ?? undefined}
+            initialType={matchingTypes.find(
+              (type) => type === search.get("type"),
+            )}
+          />
         ))}
     </>
   );
@@ -76,12 +82,23 @@ const typePrograms = {
   TYPE_2: "COMPETENCY",
   TYPE_3: "COMMUNITY",
 } as const;
+type MatchingType = keyof typeof typePrograms;
+const matchingTypes = Object.keys(typePrograms) as MatchingType[];
+
+function matchingSetupPath(recruitmentId: string | null, type?: MatchingType) {
+  if (recruitmentId)
+    return "/org/matching?recruitmentId=" + encodeURIComponent(recruitmentId);
+  return type ? "/org/matching?type=" + type : "/org/matching";
+}
+
 function RecruitmentTargets({
   overview,
   initialRecruitmentId,
+  initialType,
 }: {
   overview: Targets;
   initialRecruitmentId?: string;
+  initialType?: MatchingType;
 }) {
   const router = useRouter();
   const recruitments =
@@ -97,19 +114,16 @@ function RecruitmentTargets({
         ]
       : []);
   const initial =
-    recruitments.find((r) => r.id === initialRecruitmentId) || recruitments[0];
-  const [chosenType, setType] = useState<keyof typeof typePrograms>(
-    () =>
-      (Object.keys(typePrograms) as Array<keyof typeof typePrograms>).find(
-        (k) => typePrograms[k] === initial?.programType,
-      ) || "TYPE_1",
-  );
-  const [recruitmentId, setRecruitment] = useState(
-    initialRecruitmentId || initial?.id || "",
-  );
+    recruitments.find((r) => r.id === initialRecruitmentId) ??
+    (initialType ? undefined : recruitments[0]);
+  const chosenType =
+    matchingTypes.find((type) => typePrograms[type] === initial?.programType) ??
+    initialType ??
+    "TYPE_1";
   const choices = recruitments.filter(
     (r) => r.programType === typePrograms[chosenType],
   );
+  const recruitmentId = initial?.id ?? choices[0]?.id ?? "";
   return (
     <>
       <div
@@ -117,35 +131,34 @@ function RecruitmentTargets({
         role="group"
         aria-label="매칭할 일자리 유형"
       >
-        {(Object.keys(typePrograms) as Array<keyof typeof typePrograms>).map(
-          (type) => (
-            <button
-              key={type}
-              className={"button" + (type === chosenType ? " primary" : "")}
-              aria-pressed={type === chosenType}
-              onClick={() => {
-                setType(type);
-                setRecruitment(
-                  recruitments.find((r) => r.programType === typePrograms[type])
-                    ?.id || "",
-                );
-                router.replace("/org/matching", { scroll: false });
-              }}
-            >
-              {label(type)}
-            </button>
-          ),
-        )}
+        {matchingTypes.map((type) => (
+          <button
+            key={type}
+            className={"button" + (type === chosenType ? " primary" : "")}
+            aria-pressed={type === chosenType}
+            onClick={() => {
+              const nextRecruitment =
+                recruitments.find((r) => r.programType === typePrograms[type])
+                  ?.id ?? null;
+              router.replace(matchingSetupPath(nextRecruitment, type), {
+                scroll: false,
+              });
+            }}
+          >
+            {label(type)}
+          </button>
+        ))}
       </div>
       {choices.length > 0 && (
         <label className="field">
           모집
           <select
             value={recruitmentId}
-            onChange={(e) => {
-              setRecruitment(e.target.value);
-              router.replace("/org/matching", { scroll: false });
-            }}
+            onChange={(e) =>
+              router.replace(matchingSetupPath(e.target.value), {
+                scroll: false,
+              })
+            }
           >
             {choices.map((r) => (
               <option key={r.id} value={r.id}>
@@ -202,7 +215,7 @@ function RecentMatchingRuns({ recruitmentId }: { recruitmentId: string }) {
                 event.target.value
                   ? "/org/matching?runId=" +
                       encodeURIComponent(event.target.value)
-                  : "/org/matching",
+                  : matchingSetupPath(recruitmentId),
                 { scroll: false },
               )
             }
@@ -246,7 +259,9 @@ function MatchingWorkspace({ targets }: { targets: Targets }) {
     );
   const open = (id: string | null) => {
     router.replace(
-      id ? "/org/matching?runId=" + encodeURIComponent(id) : "/org/matching",
+      id
+        ? "/org/matching?runId=" + encodeURIComponent(id)
+        : matchingSetupPath(targets.recruitmentId),
       { scroll: false },
     );
   };
