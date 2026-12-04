@@ -1427,6 +1427,13 @@ function OrgJobs() {
         <PoolSummary operation="orgJobs" />
       </div>
       <form
+        onChange={(event) => {
+          if (
+            event.target instanceof HTMLSelectElement &&
+            event.target.name === "jobType"
+          )
+            event.currentTarget.requestSubmit();
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           const d = new FormData(e.currentTarget);
